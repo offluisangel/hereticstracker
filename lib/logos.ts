@@ -1,4 +1,4 @@
-export type LeagueKey = "lec" | "vct" | "cdl" | "brawl" | "r6s"
+export type LeagueKey = "lec" | "vct" | "cdl" | "brawl" | "r6s" | "rocketleague"
 
 interface TeamRecord {
   aliases: string[]
@@ -49,6 +49,32 @@ const TEAMS: Record<LeagueKey, Record<string, TeamRecord>> = {
     navi: { aliases: ["navi", "nv", "natusvincere"], logo: "https://tabgg.sfo3.cdn.digitaloceanspaces.com/medias/teams-color/Natus%20Vincere.webp?v=1786483077131", displayName: "Natus Vincere" },
     sk: { aliases: ["sk", "skgaming"], logo: "https://tabgg.sfo3.cdn.digitaloceanspaces.com/medias/teams-color/SK%20Gaming.webp?v=1786482986591", displayName: "SK Gaming" },
   },
+  rocketleague: {
+    allgamers: { aliases: ["allgamers", "allgamersglobal", "agg"], logo: "https://images.seeklogo.com/logo-png/54/1/all-gamers-global-logo-png_seeklogo-549632.png", displayName: "All Gamers Global" },
+    faze: { aliases: ["faze", "fazeclan"], logo: "https://logos-world.net/wp-content/uploads/2020/05/Faze-Logo-1.png", displayName: "FaZe Clan" },
+    furia: { aliases: ["furia", "furiaesports"], logo: "https://imgs.search.brave.com/CVVwBBs-91GxKixfYgUbXjs-p92l9l1my36c1wlNto0/rs:fit:500:0:1:0/g:ce/aHR0cHM6Ly9sb2dv/dHlwLnVzL2ZpbGUv/ZnVyaWEuc3Zn", displayName: "FURIA" },
+    geekay: { aliases: ["geekay", "geekayesports"], logo: "https://imgs.search.brave.com/CQEZgnBgv-ZpDUaBAoBFbZNBf-fWXpz2yaN8ghf4f4I/rs:fit:860:0:0:0/g:ce/aHR0cHM6Ly9ibG9n/Z2VyLmdvb2dsZXVz/ZXJjb250ZW50LmNv/bS9pbWcvYi9SMjl2/WjJ4bC9BVnZYc0Vo/aUNteXMzbzJQaGI1/THdGNWZxWGhoS1Zk/ZjRWRVJySk1nbmpt/ZWotZllTVmtKOFJH/U2x6M0JTQ1BFVDZh/N2NuUFR2c0xzQ2JN/Y0ZDSjRtdk9acDVY/Ym1fNkVKTkFGTkly/aHlUTDVCd2tWUnBH/X3FBaTMyVVBoS1Jq/eW1ubnhUZ0Q1ekpH/TEVjNEMzbzdYQWs4/bVhjUEUxZlNWa1Jn/MzVJckY1UDlFc1Va/ejNkSk10ZXRNeFJ2/LU9CM2FGZUtlL3cz/MjAtaDMyMC9HZWVr/YXklMjBFc3BvcnRz/JTIwTG9nby5wbmc", displayName: "Geekay Esports" },
+    geng: { aliases: ["geng", "gengmobil1racing", "gengmobilone", "gm"], logo: "", displayName: "Gen.G Mobil1 Racing" },
+    gentlemates: { aliases: ["gentlemates", "parisgentlemates"], logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a6/Paris_Gentle_Mates_logo.svg/960px-Paris_Gentle_Mates_logo.svg.png?utm_source=commons.wikimedia.org&utm_campaign=index&utm_content=thumbnail&_=20251204163540", displayName: "Gentle Mates" },
+    heretics: { aliases: ["th", "heretics", "teamheretics"], logo: "https://tabgg.sfo3.cdn.digitaloceanspaces.com/medias/teams-color/Team%20Heretics.webp?v=1786482993764", displayName: "Team Heretics" },
+    kcorp: { aliases: ["kc", "karminecorp"], logo: "https://tabgg.sfo3.cdn.digitaloceanspaces.com/medias/teams-color/Karmine%20Corp.webp?v=1786482830243", displayName: "Karmine Corp" },
+    falcons: { aliases: ["falcons", "teamfalcons", "riyadhfalcons"], logo: "https://images.blz-contentstack.com/v3/assets/blta7b34f1f894a2422/blt10cfdbbd775958c4/68c05db642e3074f5b293148/Riyadh_Falcons_Mark_Green_Icon_No_Crop.svg?auto=webp", displayName: "Team Falcons" },
+    vitality: { aliases: ["vit", "vitality", "teamvitality"], logo: "https://tabgg.sfo3.cdn.digitaloceanspaces.com/medias/teams-color/Team%20Vitality.webp?v=1786482891937", displayName: "Team Vitality" },
+    mancity: { aliases: ["mancity", "mancityesports", "manchestercityesports"], logo: "https://imgs.search.brave.com/CghMyOBuWUgU0iZgDscG-LuP5BY3BEUskdv0nF1hfQM/rs:fit:860:0:0:0/g:ce/aHR0cHM6Ly9hc3Nl/dHMuZm9vdHlsb2dv/cy5jb20vcHJldmll/d3MvbWFuY2hlc3Rl/ci1jaXR5L21hbmNo/ZXN0ZXItY2l0eS1s/b2dvLWZvb3R5bG9n/b3MtMzIwLndlYnA", displayName: "Man City Esports" },
+    m80: { aliases: ["m80"], logo: "", displayName: "M80" },
+    nrg: { aliases: ["nrg"], logo: "", displayName: "NRG" },
+    ninjasinpyjamas: { aliases: ["nip", "ninjasinpyjamas"], logo: "", displayName: "Ninjas in Pyjamas" },
+    pioneers: { aliases: ["kcp", "pioneers", "kansascitypioneers"], logo: "", displayName: "Pioneers" },
+    pcsstride: { aliases: ["pcsstride", "stride"], logo: "", displayName: "PCS Stride" },
+    pwr: { aliases: ["pwr"], logo: "https://imgs.search.brave.com/n9mhl47VrTwhf7CZEhJkJ-6SSF0fnAF8dFRSXJMAog4/rs:fit:860:0:0:0/g:ce/aHR0cHM6Ly9jZG4u/ZXNjaGFydHMuY29t/L3VwbG9hZHMvcHVi/bGljLzY1ZS9kYmYv/Mzk4LzY1ZWRiZjM5/ODg4NjUwMDQyNjU0/MDMucG5n", displayName: "PWR" },
+    shopifyrebellion: { aliases: ["shopifyrebellion", "shopify", "sr"], logo: "", displayName: "Shopify Rebellion" },
+    spacestation: { aliases: ["ssg", "spacestation", "spacestationgaming"], logo: "", displayName: "Spacestation Gaming" },
+    teamvision: { aliases: ["vision", "teamvision"], logo: "", displayName: "Team Vision" },
+    twistedminds: { aliases: ["twistedminds"], logo: "", displayName: "Twisted Minds" },
+    wildcard: { aliases: ["wildcard", "wildcardgaming"], logo: "", displayName: "Wildcard" },
+    wolves: { aliases: ["wolves", "wolvesesports"], logo: "", displayName: "Wolves Esports" },
+    fut: { aliases: ["fut", "futesports"], logo: "https://upload.wikimedia.org/wikipedia/az/a/a2/FUT_Esports_logo.png?utm_source=az.wikipedia.org&utm_campaign=index&utm_content=original", displayName: "FUT Esports" },
+  },
   r6s: {
     twisted: { aliases: ["twisted", "twistedminds"], logo: "https://static-esports.ubisoft.com/esports-platform/common/teams/7b847bb6-c6cc-4bf3-8aa6-0d74e062e763.png", displayName: "Twisted Minds" },
     virtus: { aliases: ["virtus", "virtuspro"], logo: "https://static-esports.ubisoft.com/esports-platform/common/teams/ce8ead28-4faa-4957-8ef4-9c6933b5b5e9.png?imwidth=64", displayName: "Virtus.pro" },
@@ -91,8 +117,10 @@ function findTeam(league: LeagueKey, rawName: string): TeamMatch | undefined {
   return best ? { id: best.id, ...best.record } : undefined
 }
 
-export const resolveLogoUrl = (league: LeagueKey, opponentName: string): string | undefined =>
-  findTeam(league, opponentName)?.logo
+export const resolveLogoUrl = (league: LeagueKey, opponentName: string): string | undefined => {
+  const logo = findTeam(league, opponentName)?.logo
+  return logo || undefined
+}
 
 export const resolveDisplayName = (league: LeagueKey, name: string): string =>
   findTeam(league, name)?.displayName ?? name
