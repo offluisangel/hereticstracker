@@ -15,11 +15,10 @@ export interface RocketLeagueMatch {
 
 const TEAM_SLUG = "Team_Heretics"
 
-export function extractRocketLeagueMatches(root: HTMLElement): RocketLeagueMatch[] {
-  const matches: RocketLeagueMatch[] = []
-  const seen = new Set<string>()
+export function extractRocketLeagueMatches(...roots: HTMLElement[]): RocketLeagueMatch[] {
+  const matchesById = new Map<string, RocketLeagueMatch>()
 
-  for (const card of root.querySelectorAll(".match-ticker-card")) {
+  for (const card of roots.flatMap((root) => root.querySelectorAll(".match-ticker-card"))) {
     const timestamp = card.querySelector(".timer-object[data-timestamp], [data-match-timestamp], [data-timestamp]")
     const rawTimestamp =
       timestamp?.getAttribute("data-timestamp") ||
@@ -47,10 +46,9 @@ export function extractRocketLeagueMatches(root: HTMLElement): RocketLeagueMatch
     if (!tournament) continue
 
     const id = `${TEAM_SLUG}-${date.getTime()}-${opponent}`
-    if (seen.has(id)) continue
-    seen.add(id)
+    if (matchesById.has(id)) continue
     const opponentLogoUrl = resolveLogoUrl("rocketleague", opponent)
-    matches.push({
+    matchesById.set(id, {
       id,
       team: "Team Heretics",
       opponent,
@@ -60,7 +58,7 @@ export function extractRocketLeagueMatches(root: HTMLElement): RocketLeagueMatch
     })
   }
 
-  for (const row of root.querySelectorAll("tr")) {
+  for (const row of roots.flatMap((root) => root.querySelectorAll("tr"))) {
     const cells = row.querySelectorAll("td")
     if (cells.length < 6) continue
 
@@ -100,11 +98,11 @@ export function extractRocketLeagueMatches(root: HTMLElement): RocketLeagueMatch
         ? { team: Number(scoreParts[0]), opponent: Number(scoreParts[1]) }
         : undefined
     const id = `${TEAM_SLUG}-${date.getTime()}-${tableOpponent}`
-    if (seen.has(id)) continue
-    seen.add(id)
+    const existing = matchesById.get(id)
+    if (existing && (!score || existing.score)) continue
 
     const opponentLogoUrl = resolveLogoUrl("rocketleague", tableOpponent)
-    matches.push({
+    matchesById.set(id, {
       id,
       team: "Team Heretics",
       opponent: tableOpponent,
@@ -115,6 +113,7 @@ export function extractRocketLeagueMatches(root: HTMLElement): RocketLeagueMatch
     })
   }
 
+  const matches = [...matchesById.values()]
   const now = Date.now()
   const past = matches.filter((match) => Date.parse(match.startTime) <= now).sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime))
   const upcoming = matches.filter((match) => Date.parse(match.startTime) > now).sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime))
