@@ -1,3 +1,5 @@
+import { clubLogoUrl } from "./club-domains"
+
 type OpponentLogo = { src: string } | { initials: string }
 
 type Logos = Map<string, string>
@@ -60,6 +62,8 @@ export function selectOpponentLogo(
 ): OpponentLogo {
   if (commons && !failed.has(commons) && isCommonsRaster(commons)) return { src: commons }
   if (configured && !failed.has(configured) && isConfiguredLogo(configured)) return { src: configured }
+  const club = clubLogoUrl(name)
+  if (club && !failed.has(club)) return { src: club }
 
   const words = name.trim().split(/\s+/)
   const letters = words.length > 1 ? words.slice(0, 2).map((word) => [...word][0]) : [...words[0]].slice(0, 2)

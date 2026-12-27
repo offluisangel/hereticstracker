@@ -21,6 +21,16 @@ test("falls back to configured after a broken Commons image, then to initials wi
   assert.deepEqual(selectOpponentLogo(opponent, commons, configured, new Set([configured])), { src: commons })
 })
 
+test("uses a verified official club domain after Commons and configured logos fail", () => {
+  const club = "https://a.favicon.im/fcbarcelona.com?larger=true&throw-error-on-404=true"
+  assert.deepEqual(selectOpponentLogo("Barça eSports", undefined, undefined), { src: club })
+  assert.deepEqual(selectOpponentLogo("barca esports", undefined, configured), { src: configured })
+  assert.deepEqual(selectOpponentLogo("Barça eSports", commons, undefined, new Set([commons])), { src: club })
+  assert.deepEqual(selectOpponentLogo("Barça eSports", commons, configured, new Set([commons, configured, club])), { initials: "BE" })
+  assert.deepEqual(selectOpponentLogo("Unknown Esports", undefined, undefined), { initials: "UE" })
+  assert.deepEqual(selectOpponentLogo("NRG", undefined, undefined), { src: "https://a.favicon.im/nrg.gg?larger=true&throw-error-on-404=true" })
+})
+
 test("renders concise initials when there is no image", () => {
   assert.deepEqual(selectOpponentLogo("  Équipe   Røkkr Pro  ", undefined, ""), { initials: "ÉR" })
   assert.deepEqual(selectOpponentLogo("Fnatic", undefined, undefined), { initials: "FN" })
