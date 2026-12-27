@@ -178,10 +178,15 @@ async function scrapeMatches() {
 
     const matches: ValorantMatch[] = []
     for (let i = 0; i < selected.length; i += MAX_DETAIL_CONCURRENCY) {
-      matches.push(...await Promise.all(selected.slice(i, i + MAX_DETAIL_CONCURRENCY).map(
+      const batch = await Promise.allSettled(selected.slice(i, i + MAX_DETAIL_CONCURRENCY).map(
         (match, index) => readMatch(match, i + index >= upcoming.length, controller.signal),
-      )))
+      ))
+      for (const result of batch) {
+        if (result.status === "fulfilled") matches.push(result.value)
+        else console.error("[Valorant API] Partido no disponible:", result.reason)
+      }
     }
+    if (selected.length && !matches.length) throw new Error("VLR no devolvió fichas válidas")
     return matches.sort((a, b) => a.match_datetime.localeCompare(b.match_datetime))
   } finally {
     clearTimeout(timeout)

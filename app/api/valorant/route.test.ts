@@ -223,3 +223,23 @@ test("GET finds overview fixtures, preserves the results window, and refreshes a
   ])
   assert.deepEqual(paths.sort(), [overview, history, played.href, ...upcoming.slice(1).map(({ href }) => href)].sort())
 })
+
+test("GET preserves published scores when one upcoming detail is unavailable", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2027-02-01T00:00:00Z"))
+  t.mock.method(console, "error", () => {})
+  const upcoming = "/810001/team-heretics-vs-barca"
+  const completed = "/810002/team-heretics-vs-natus-vincere"
+  const played = card({ href: completed, opponent: "Natus Vincere", tournament: stage, score: [2, 1] })
+  const scheduled = card({ href: upcoming, opponent: "Barça eSports", tournament: kickoff })
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    const path = new URL(input).pathname
+    if (path === overview) return new Response(overviewHtml([scheduled], [played]))
+    if (path === history) return new Response(historyHtml([played]))
+    if (path === upcoming) return new Response(null, { status: 503 })
+    assert.equal(path, completed)
+    return new Response(detailHtml("2027-01-30 11:00:00"))
+  })
+  const response = await GET(request())
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), [match(stage, "Natus Vincere", "2027-01-30 11:00:00", [2, 1])])
+})
