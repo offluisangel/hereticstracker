@@ -54,7 +54,6 @@ function overviewCards(root: HTMLElement) {
 }
 
 function historyCards(root: HTMLElement) {
-  // The default team matches page is the Completed view, not the schedule.
   if (root.querySelector("h1.wf-title")?.text.trim() !== TEAM_NAME ||
       !root.querySelector(`.mod-filter a[href="${HISTORY_PATH}?group=completed"]`)) {
     throw new Error("VLR no devolvió el historial de Team Heretics")
@@ -94,7 +93,6 @@ function readListingTime(card: HTMLElement) {
   if (Number(hours) < 1 || Number(hours) > 12) return null
   const hour = Number(hours) % 12 + (period.toLowerCase() === "pm" ? 12 : 0)
   const calendarDate = `${year}-${month}-${day}`
-  // VLR's card has no offset. Keep its displayed clock time as a best-effort historical date only.
   const start = new Date(`${calendarDate}T${String(hour).padStart(2, "0")}:${minutes}:00Z`)
   if (Number.isNaN(start.getTime())) return null
   const iso = start.toISOString()
@@ -149,7 +147,6 @@ async function scrapeMatches() {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 10_000)
   try {
-    // Leave time for exact upcoming detail requests even if the optional history view stalls.
     const historySignal = AbortSignal.any([controller.signal, AbortSignal.timeout(4_000)])
     const [overview, history] = await Promise.all([
       fetchPage(OVERVIEW_PATH, controller.signal).then(overviewCards),
@@ -159,7 +156,6 @@ async function scrapeMatches() {
       }),
     ])
 
-    // Both views list recent results newest-first. A completed card wins over a scheduled duplicate.
     const seen = new Set<string>()
     const recent = selectCards([...overview.recent, ...(history ?? [])], MAX_RECENT_MATCHES, seen)
     const upcoming = selectCards(overview.upcoming, MAX_UPCOMING_MATCHES, seen)

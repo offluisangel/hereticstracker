@@ -72,7 +72,6 @@ async function scrapeTeamMatches(
         if (Number.isNaN(start.getTime())) continue
 
         const anchored = row.querySelectorAll(SELECTORS.teamLink).map((anchor) => ({
-          // Cards often display a short code (MIN, VGS); the title carries the team name.
           text: (anchor.getAttribute("title") || anchor.text).trim().replace(/ \(page does not exist\)$/i, ""),
           href: anchor.getAttribute("href") || "",
         }))

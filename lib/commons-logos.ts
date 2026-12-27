@@ -24,9 +24,8 @@ function record(value: unknown): Record<string, unknown> | undefined {
 
 function teamName(name: string): string | undefined {
   const trimmed = name.normalize("NFC").trim().replace(/\s+/g, " ")
-  // Keep titles literal (no MediaWiki title syntax or aliases), and bound the encoded GET size.
   if (!/^[\p{L}\p{N}][\p{L}\p{N}\p{M} .&'’!-]*$/u.test(trimmed) || encodeURIComponent(trimmed).length > 100) return
-  if (trimmed.toLowerCase() === "movistar koi") return "Movistar KOI" // Commons filenames are case-sensitive after the first letter.
+  if (trimmed.toLowerCase() === "movistar koi") return "Movistar KOI"
   const [first, ...rest] = trimmed
   return first.toUpperCase().length === first.length ? first.toUpperCase() + rest.join("") : trimmed
 }
@@ -46,8 +45,6 @@ function rasterUrl(value: unknown, title: string): string | undefined {
     if (!/^[0-9a-f]$/.test(first) || !/^[0-9a-f]{2}$/.test(hash) || !hash.startsWith(first) || file !== filename) return
     if (thumb ? parts.length !== 5 || parts[0] !== "thumb" || !size?.endsWith(`-${filename}.png`) ||
       !/^\d+px$/.test(size.slice(0, -filename.length - 5)) : parts.length !== 3) return
-    // Commons can return its separate thumbnail host and analytics parameters. The same
-    // validated thumbnail path is also served by upload.wikimedia.org.
     return `${UPLOAD}${url.pathname}`
   } catch { return undefined }
 }
@@ -78,16 +75,13 @@ function eligible(metadata: Record<string, unknown>, name: string): boolean {
   for (const key of ["UsageTerms", "LicenseUrl", "Restrictions", "Attribution"]) {
     if (key in metadata && raw(key) === undefined) return false
   }
-  // Trademark status alone does not prohibit identifying the team; it is not an endorsement.
   const identity = name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
   const esports = "e[- ]?sports"
   const role = "(?:organization|organisation|team|club)"
   const description = text("ImageDescription").replace(/ +([,.])/g, "$1")
-  // The known Movistar KOI brand is unambiguous, but this file is not tagged as esports.
   if (name === "Movistar KOI" && /^movistar koi['’]s logo(?: \d{4})?\.?$/.test(description)) return true
   if (new RegExp(`\\b(?:of|for) (?:the )?${esports} ${role} ${identity}(?:$|[.!?](?: |$))|` +
     `\\b(?:of|for) ${identity},? (?:an? )?${esports} ${role}\\b`, "u").test(description)) return true
-  // A broad esports category is not identity evidence for a short tag such as G2 or NRG.
   return (name.includes(" ") || name.length >= 5) && new RegExp(`\\b${esports}\\b`).test(text("Categories"))
 }
 
@@ -158,7 +152,7 @@ function readCache(): Map<string, Entry> {
       const url = rasterUrl(record(entry.logo)?.url, title)
       if (url) entries.set(name, { logo: { url, title }, expiresAt })
     }
-  } catch { /* Storage access is optional. */ }
+  } catch {}
   return entries
 }
 
@@ -174,7 +168,7 @@ function remember(batch: Map<string, Entry>) {
     const stored = readCache()
     for (const [name, entry] of batch) { stored.delete(name); stored.set(name, entry) }
     globalThis.localStorage?.setItem(STORE, JSON.stringify([...stored].slice(-MAX_ENTRIES)))
-  } catch { /* Keep in-memory entries when storage is unavailable or full. */ }
+  } catch {}
 }
 
 export async function resolveCommonsLogos(names: string[]): Promise<Map<string, string>> {

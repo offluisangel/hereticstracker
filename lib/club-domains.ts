@@ -1,5 +1,3 @@
-// Exact full-name matches to domains visually verified against official club sites.
-// The favicon service explicitly rejects missing icons instead of returning a generic mark.
 const CLUB_DOMAINS: Record<string, string> = {
   "barca esports": "fcbarcelona.com",
   "eintracht frankfurt": "eintracht.de",

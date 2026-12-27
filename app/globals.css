@@ -481,8 +481,6 @@ button { cursor: pointer; }
   .competition-card__arrow { grid-column: 3; grid-row: 1 / span 2; }
   .tracker-error { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
   .tracker-error button { grid-column: 2; justify-self: start; }
-  /* Keep every field. Reflow each native table row instead of hiding columns. */
-
   .match-table, .match-table tbody {
     display: block;
   }

@@ -9,7 +9,6 @@ import { normalizeTeamName } from "@/lib/team-name"
 
 export const runtime = "nodejs"
 
-// Liquipedia publica el historial en filas y el calendario en tarjetas.
 const SELECTORS = {
   rows: "tr",
   cards: ".match-info",
@@ -190,7 +189,6 @@ async function scrapeTeamMatches(
 
         let rawOpponent = rowNames.filter((n) => !isSameTeam(n, teamName, teamSlug)).pop()
 
-        // Fallback
         if (!rawOpponent) {
           rawOpponent = card
             .querySelectorAll(SELECTORS.teamLink)
@@ -266,7 +264,6 @@ async function scrapeTeamMatches(
 
       const opponent = resolveDisplayName(league, rawOpponent)
       const opponentLogoUrl = resolveLogoUrl(league, rawOpponent)
-      // The history row is parsed first, so an upcoming card cannot overwrite a score.
       maybeAdd({
         id: `${teamSlug}-${ts}-${opponent}`,
         team: teamName,
@@ -293,7 +290,6 @@ export async function GET(request: Request) {
   const blocked = await enforceRateLimit(request, "lol")
   if (blocked) return blocked
 
-  // Bound source requests even during failures, without caching an outage as successful data.
   const lec = await cachedByKey("lol:matches", CACHE_TTL_MS, () =>
     scrapeTeamMatches("Team_Heretics", "Team Heretics", "lec").catch(() => null),
   )

@@ -14,7 +14,6 @@ type RefreshOptions<T> = {
 }
 
 export function fetchTrackerJson<T>(url: string, fresh: boolean) {
-  // Keep the initial hover prefetch, but do not let it satisfy later refreshes.
   return fresh
     ? fetchApiJson<T>(`${url}?tracker=refresh`, { cache: "no-store", cacheTtlMs: 0 })
     : fetchApiJson<T>(url)

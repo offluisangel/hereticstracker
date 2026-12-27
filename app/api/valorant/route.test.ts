@@ -208,7 +208,7 @@ test("GET finds overview fixtures, preserves the results window, and refreshes a
   assert.ok(peakDetails > 1 && peakDetails <= 4, `VLR detail concurrency was ${peakDetails}`)
   assert.ok(cacheModes.every((mode) => mode === "no-store"))
 
-  now += 1_000 // Kickoff has passed but the series does not have a result yet.
+  now += 1_000
   assert.deepEqual(await (await GET(request())).json(), scheduled)
   assert.equal(paths.length, 0)
 

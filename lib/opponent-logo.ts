@@ -4,9 +4,11 @@ type OpponentLogo = { src: string } | { initials: string }
 
 type Logos = Map<string, string>
 
+const PROVIDER_BACKOFF_MS = 300_000
+
 export function opponentSetKey(names: string[]) {
-  // Sort without changing any names: the resolver keys results by the original strings.
-  return JSON.stringify([...new Set(names.filter((name) => name.trim()))].sort())
+  const originalNames = names.filter((name) => name.trim())
+  return JSON.stringify([...new Set(originalNames)].sort())
 }
 
 export function createOpponentLogoLookup(resolve: (names: string[]) => Promise<Logos>) {
@@ -16,14 +18,13 @@ export function createOpponentLogoLookup(resolve: (names: string[]) => Promise<L
     const names: string[] = JSON.parse(key)
     if (!names.length) return
 
-    // Recheck the provider after its shortest backoff, even if the fixtures never change.
     const now = Date.now()
     for (const [id, entry] of requests) if (entry.expires <= now) requests.delete(id)
     let request = requests.get(key)
     if (!request) {
       const promise = Promise.resolve().then(() => resolve(names)).catch(() => new Map<string, string>())
       const entry = { promise, expires: Infinity }
-      void promise.then(() => { entry.expires = Date.now() + 300_000 })
+      void promise.then(() => { entry.expires = Date.now() + PROVIDER_BACKOFF_MS })
       requests.set(key, entry)
       request = entry
     }
