@@ -120,7 +120,9 @@ function TeamTrackerView({ team }: { team: keyof typeof configs }) {
   const logoKey = opponentSetKey([...upcoming, ...recentVisible].map((match) => match.opponent))
   const commonsLogos = resolved?.key === logoKey ? resolved.logos : undefined
 
-  useEffect(() => lookupLogos(logoKey, (logos) => setResolved({ key: logoKey, logos })), [logoKey, lookupLogos])
+  useEffect(() => lookupLogos(logoKey, (logos) => {
+    setResolved((previous) => previous?.key === logoKey && previous.logos === logos ? previous : { key: logoKey, logos })
+  }), [logoKey, lookupLogos, state])
 
   return (
     <main id="main-content" ref={main} tabIndex={-1} className={`tracker-shell team-tracker accent--${team}`}>

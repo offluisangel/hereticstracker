@@ -8,19 +8,25 @@ export function opponentSetKey(names: string[]) {
 }
 
 export function createOpponentLogoLookup(resolve: (names: string[]) => Promise<Logos>) {
-  const requests = new Map<string, Promise<Logos>>()
+  const requests = new Map<string, { promise: Promise<Logos>; expires: number }>()
 
   return (key: string, onResult: (logos: Logos) => void) => {
     const names: string[] = JSON.parse(key)
     if (!names.length) return
 
+    // Recheck the provider after its shortest backoff, even if the fixtures never change.
+    const now = Date.now()
+    for (const [id, entry] of requests) if (entry.expires <= now) requests.delete(id)
     let request = requests.get(key)
     if (!request) {
-      request = Promise.resolve().then(() => resolve(names)).catch(() => new Map<string, string>())
-      requests.set(key, request)
+      const promise = Promise.resolve().then(() => resolve(names)).catch(() => new Map<string, string>())
+      const entry = { promise, expires: Infinity }
+      void promise.then(() => { entry.expires = Date.now() + 300_000 })
+      requests.set(key, entry)
+      request = entry
     }
     let active = true
-    void request.then((logos) => { if (active) onResult(logos) })
+    void request.promise.then((logos) => { if (active) onResult(logos) })
     return () => { active = false }
   }
 }

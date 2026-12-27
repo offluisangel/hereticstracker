@@ -95,3 +95,20 @@ test("a rejected lookup preserves configured fallback and is not repeated on ref
   assert.equal(calls, 1)
   assert.deepEqual(seen, [{ src: configured }, { src: configured }])
 })
+
+test("an unchanged opponent set can recover after the provider failure backoff", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 })
+  let online = false
+  const lookup = createOpponentLogoLookup(async () => online ? new Map([[opponent, commons]]) : new Map())
+  const seen: (string | undefined)[] = []
+  const publish = (logos: Map<string, string>) => seen.push(logos.get(opponent))
+  const key = opponentSetKey([opponent])
+  const stop = lookup(key, publish)
+  await settle()
+  stop?.()
+  online = true
+  t.mock.timers.tick(300_001)
+  lookup(key, publish)
+  await settle()
+  assert.deepEqual(seen, [undefined, commons])
+})
