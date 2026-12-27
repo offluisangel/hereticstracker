@@ -21,31 +21,25 @@ export function SiteNavbar() {
   const [menuPath, setMenuPath] = useState<string | null>(null)
   const toggle = useRef<HTMLButtonElement>(null)
   const open = menuPath === pathname
-  const isCurrent = (href: string) => href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`)
-  const activeAccent = links.find(({ href }) => isCurrent(href))?.accent ?? "home"
+  const activeAccent = links.find(({ href }) => href === pathname)?.accent ?? "home"
 
-  const renderLinks = (mobile = false) => links.map(({ href, label, accent }) => {
-    const current = isCurrent(href)
-    return (
-      <li key={href}>
-        <TeamLink
-          href={href}
-          aria-current={current ? "page" : undefined}
-          onClick={mobile ? () => {
-            if (current) toggle.current?.focus()
-            setMenuPath(null)
-          } : undefined}
-          className={`navbar-link accent--${accent}`}
-        >
-          <span className="navbar-link__label">
-            <span className="navbar-link__dot" aria-hidden="true" />
-            {label}
-          </span>
-          {mobile && current ? <Check size={16} aria-hidden="true" /> : null}
-        </TeamLink>
-      </li>
-    )
-  })
+  const renderLinks = (mobile = false) => links.map(({ href, label, accent }) => (
+    <li key={href}>
+      <TeamLink
+        href={href}
+        aria-current={pathname === href ? "page" : undefined}
+        onClick={mobile ? () => {
+          if (href === pathname) toggle.current?.focus()
+          setMenuPath(null)
+        } : undefined}
+        className={`navbar-link accent--${accent}`}
+      >
+        {label}
+        {mobile && pathname === href ? <Check size={16} aria-hidden="true" /> : null}
+      </TeamLink>
+    </li>
+  ))
+
   return (
     <>
       <a className="skip-link" href="#main-content">Ir al contenido</a>
@@ -79,8 +73,7 @@ export function SiteNavbar() {
             aria-controls="mobile-navigation"
             onClick={() => setMenuPath(open ? null : pathname)}
           >
-            <span className="navbar-toggle-label" aria-hidden="true">{open ? "Cerrar" : "Menú"}</span>
-            {open ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
+            {open ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
           </button>
           <nav id="mobile-navigation" aria-label="Navegación móvil" className="navbar-mobile" hidden={!open}>
             <ul>{renderLinks(true)}</ul>
