@@ -117,9 +117,20 @@ function findTeam(league: LeagueKey, rawName: string): TeamMatch | undefined {
   return best ? { id: best.id, ...best.record } : undefined
 }
 
+// Only share full, unambiguous names. Short aliases can mean different teams per game.
+const sharedLogos = new Map<string, string | undefined>()
+for (const teams of Object.values(TEAMS)) {
+  for (const { displayName, logo } of Object.values(teams)) {
+    if (!logo || !displayName || !displayName.trim().includes(" ")) continue
+    const name = displayName.trim().toLowerCase()
+    const conflict = sharedLogos.has(name) && sharedLogos.get(name) !== logo
+    sharedLogos.set(name, conflict ? undefined : logo)
+  }
+}
+
 export const resolveLogoUrl = (league: LeagueKey, opponentName: string): string | undefined => {
   const logo = findTeam(league, opponentName)?.logo
-  return logo || undefined
+  return logo || sharedLogos.get(opponentName.trim().toLowerCase())
 }
 
 export const resolveDisplayName = (league: LeagueKey, name: string): string =>
