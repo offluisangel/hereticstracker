@@ -110,9 +110,7 @@ function TeamTrackerView({ team }: { team: keyof typeof configs }) {
     () => splitTrackerMatches(state.status === "ready" ? state.data : [], Date.now()),
     [state],
   )
-  // Keep the latest unresolved match visible without displacing scheduled fixtures.
-  const waiting = pending.slice(0, 1).filter((match) => Date.now() - Date.parse(match.date) < 86_400_000)
-  const upcoming = [...waiting, ...scheduled.slice(0, 3)]
+  const upcoming = [...pending, ...scheduled.slice(0, 3)]
 
   return (
     <main id="main-content" ref={main} tabIndex={-1} className={`tracker-shell team-tracker accent--${team}`}>
@@ -151,7 +149,7 @@ function TeamTrackerView({ team }: { team: keyof typeof configs }) {
                   </thead>
                   <tbody>
                     {upcoming.map((m, index) => (
-                      <MatchRow key={m.id} match={m} upcoming next={index === waiting.length} pending={index < waiting.length} />
+                      <MatchRow key={m.id} match={m} upcoming next={index === pending.length} pending={index < pending.length} />
                     ))}
                   </tbody>
                 </table>
