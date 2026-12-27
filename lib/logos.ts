@@ -88,7 +88,8 @@ const TEAMS: Record<LeagueKey, Record<string, TeamRecord>> = {
   },
 }
 
-const normalizeKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "")
+const normalizeKey = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+  .replace(/ø/gi, "o").toLowerCase().replace(/[^a-z0-9]/g, "")
 
 interface TeamMatch {
   id: string

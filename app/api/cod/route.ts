@@ -30,7 +30,8 @@ const LIQUIPEDIA_BASE = "https://liquipedia.net/callofduty"
 const MAX_UPCOMING_MATCHES = 3
 const MAX_RECENT_MATCHES = 10
 
-const normalizeName = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "")
+const normalizeName = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+  .replace(/ø/gi, "o").toLowerCase().replace(/[^a-z0-9]/g, "")
 
 const extractTeamFromHref = (href: string) => {
   const segment = href.split("#")[0].split("?")[0].split("/").filter(Boolean).pop() || ""
@@ -86,7 +87,8 @@ async function scrapeTeamMatches(
         if (Number.isNaN(start.getTime())) continue
 
         const anchored = row.querySelectorAll(SELECTORS.teamLink).map((anchor) => ({
-          text: anchor.text.trim(),
+          // Cards often display a short code (MIN, VGS); the title carries the team name.
+          text: (anchor.getAttribute("title") || anchor.text).trim().replace(/ \(page does not exist\)$/i, ""),
           href: anchor.getAttribute("href") || "",
         }))
         const linkDepth = (href: string) => href.split("/").filter(Boolean).length
