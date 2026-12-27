@@ -1,3 +1,5 @@
+import { normalizeTeamName } from "@/lib/team-name"
+
 export type LeagueKey = "lec" | "vct" | "cdl" | "brawl" | "r6s" | "rocketleague"
 
 interface TeamRecord {
@@ -88,9 +90,6 @@ const TEAMS: Record<LeagueKey, Record<string, TeamRecord>> = {
   },
 }
 
-const normalizeKey = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
-  .replace(/ø/gi, "o").toLowerCase().replace(/[^a-z0-9]/g, "")
-
 interface TeamMatch {
   id: string
   displayName?: string
@@ -98,7 +97,7 @@ interface TeamMatch {
 }
 
 function findTeam(league: LeagueKey, rawName: string): TeamMatch | undefined {
-  const key = normalizeKey(rawName)
+  const key = normalizeTeamName(rawName)
   const teams = TEAMS[league]
   if (!teams) return undefined
 

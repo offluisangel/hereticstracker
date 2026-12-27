@@ -2,34 +2,20 @@ import { NextResponse } from "next/server"
 import { parse, type HTMLElement } from "node-html-parser"
 import { cachedByKey } from "@/lib/api-cache"
 import { enforceRateLimit } from "@/lib/rate-limit"
-import { resolveLogoUrl, type LeagueKey } from "@/lib/logos"
+import { resolveLogoUrl } from "@/lib/logos"
+import type { Match } from "@/lib/match-types"
+import { selectMatchWindow } from "@/lib/match-window"
+import { normalizeTeamName } from "@/lib/team-name"
 
 export const runtime = "nodejs"
 export const revalidate = 300
 
-export interface BrawlStarsMatch {
-  id: string
-  team: string
-  opponent: string
-  opponentLogoUrl?: string
-  tournament: string
-  startTime: string
-  score?: {
-    team: number
-    opponent: number
-  }
-}
-
 const LIQUIPEDIA_BASE = "https://liquipedia.net/brawlstars"
 const TEAM_SLUG = "Team_Heretics"
 const TEAM_NAME = "Team Heretics"
-const MAX_UPCOMING = 3
-const MAX_RECENT = 10
-
-const normalizeName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "")
 
 const isOwnTeam = (text: string) => {
-  const n = normalizeName(text)
+  const n = normalizeTeamName(text)
   return n.includes("heretics") || n === "th" || n === "teamheretics"
 }
 
@@ -80,7 +66,7 @@ function extractTimestamp(row: HTMLElement): number | null {
   return null
 }
 
-async function scrapeMatches(): Promise<BrawlStarsMatch[]> {
+async function scrapeMatches(): Promise<Match[]> {
   const apiUrl = `${LIQUIPEDIA_BASE}/api.php?action=parse&page=${TEAM_SLUG}&prop=text&format=json&origin=*&redirects=1`
 
   const response = await fetchWithTimeout(apiUrl, 10000)
@@ -91,7 +77,7 @@ async function scrapeMatches(): Promise<BrawlStarsMatch[]> {
   if (!html) return []
 
   const root = parse(html)
-  const matches: BrawlStarsMatch[] = []
+  const matches: Match[] = []
   const seen = new Set<string>()
 
   const rows = root.querySelectorAll("tr")
@@ -195,15 +181,7 @@ async function scrapeMatches(): Promise<BrawlStarsMatch[]> {
     }
   }
 
-  const now = Date.now()
-  const past = matches
-    .filter((m) => new Date(m.startTime).getTime() < now)
-    .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
-  const upcoming = matches
-    .filter((m) => new Date(m.startTime).getTime() >= now)
-    .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
-
-  return [...past.slice(-MAX_RECENT), ...upcoming.slice(0, MAX_UPCOMING)]
+  return selectMatchWindow(matches, Date.now())
 }
 
 const CACHE_TTL_MS = 300_000

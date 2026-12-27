@@ -3,21 +3,11 @@ import { parse } from "node-html-parser"
 import { cachedByKey } from "@/lib/api-cache"
 import { enforceRateLimit } from "@/lib/rate-limit"
 import { resolveDisplayName, resolveLogoUrl, type LeagueKey } from "@/lib/logos"
+import type { Match } from "@/lib/match-types"
+import { selectMatchWindow } from "@/lib/match-window"
+import { normalizeTeamName } from "@/lib/team-name"
 
 export const runtime = "nodejs"
-
-interface LolMatch {
-  id: string
-  team: string
-  opponent: string
-  opponentLogoUrl?: string
-  tournament: string
-  startTime: string // ISO string
-  score?: {
-    team: number
-    opponent: number
-  }
-}
 
 // Liquipedia publica el historial en filas y el calendario en tarjetas.
 const SELECTORS = {
@@ -32,8 +22,6 @@ const SELECTORS = {
 
 const LIQUIPEDIA_BASE = "https://liquipedia.net/leagueoflegends"
 
-const normalizeName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "")
-
 const extractTeamFromHref = (href: string) => {
   const base = href.split("#")[0].split("?")[0]
   const segment = base.split("/").filter(Boolean).pop() || ""
@@ -43,11 +31,11 @@ const extractTeamFromHref = (href: string) => {
 const linkDepth = (href: string) => href.split("/").filter(Boolean).length
 
 const isSameTeam = (candidate: string, teamName: string, teamSlug: string) => {
-  const n = normalizeName(candidate)
-  const slugNorm = normalizeName(teamSlug)
-  const slugSpaced = normalizeName(teamSlug.replace(/_/g, " "))
-  const nameNorm = normalizeName(teamName)
-  const initials = normalizeName(teamName.split(/\s+/).map((w) => w[0]).join(""))
+  const n = normalizeTeamName(candidate)
+  const slugNorm = normalizeTeamName(teamSlug)
+  const slugSpaced = normalizeTeamName(teamSlug.replace(/_/g, " "))
+  const nameNorm = normalizeTeamName(teamName)
+  const initials = normalizeTeamName(teamName.split(/\s+/).map((w) => w[0]).join(""))
   const variants = new Set([
     nameNorm,
     slugNorm,
@@ -98,13 +86,13 @@ async function scrapeTeamMatches(
   teamSlug: string,
   teamName: string,
   league: LeagueKey
-): Promise<LolMatch[]> {
+): Promise<Match[]> {
   try {
     const root = parse(await fetchTeamPage(teamSlug))
-    const matches: LolMatch[] = []
+    const matches: Match[] = []
     const seen = new Set<string>()
 
-    const maybeAdd = (entry: LolMatch) => {
+    const maybeAdd = (entry: Match) => {
       if (seen.has(entry.id)) return
       seen.add(entry.id)
       matches.push(entry)
@@ -289,15 +277,7 @@ async function scrapeTeamMatches(
       })
     }
 
-    const now = Date.now()
-    const past = matches
-      .filter((m) => new Date(m.startTime).getTime() < now)
-      .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
-    const upcoming = matches
-      .filter((m) => new Date(m.startTime).getTime() >= now)
-      .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
-      .slice(0, 3)
-    const sorted = [...past.slice(-10), ...upcoming]
+    const sorted = selectMatchWindow(matches, Date.now())
 
     console.log(`[LoL API] ${sorted.length} partidos normalizados para ${teamSlug}`)
     return sorted

@@ -1,26 +1,10 @@
-import type { Metadata } from "next"
 import { TeamTracker } from "@/components/team-tracker"
+import { pageMetadata } from "@/lib/page-metadata"
 
-const path = "/r6s"
-const title = "Rainbow Six Siege | Team Heretics"
-const description =
-  "Resultados y próximos partidos de Team Heretics en Rainbow Six Siege."
-
-export const metadata: Metadata = {
-  title,
-  description,
-  alternates: { canonical: path },
-  openGraph: {
-    title,
-    description,
-    url: path,
-    images: [{ url: "/og/og-default.png", width: 1200, height: 630 }],
-  },
-  twitter: {
-    title,
-    description,
-    images: ["/og/og-default.png"],
-  },
-}
+export const metadata = pageMetadata({
+  path: "/r6s",
+  title: "Rainbow Six Siege | Team Heretics",
+  description: "Resultados y próximos partidos de Team Heretics en Rainbow Six Siege.",
+})
 
 export default function R6SPage() { return <TeamTracker team="r6s" /> }

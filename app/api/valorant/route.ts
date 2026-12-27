@@ -3,19 +3,9 @@ import { parse, type HTMLElement } from "node-html-parser"
 import { cachedByKey } from "@/lib/api-cache"
 import { enforceRateLimit } from "@/lib/rate-limit"
 import { resolveLogoUrl } from "@/lib/logos"
+import type { ValorantMatch } from "@/lib/match-types"
 
 export const runtime = "nodejs"
-
-interface ValorantMatch {
-  tournament_name: string
-  team1: { name: string; logo?: string }
-  team2: { name: string; logo?: string }
-  match_datetime: string
-  score?: {
-    team: number
-    opponent: number
-  }
-}
 
 const VLR_BASE = "https://www.vlr.gg"
 const TEAM_NAME = "Team Heretics"

@@ -1,22 +1,12 @@
 import type { HTMLElement } from "node-html-parser"
 import { resolveLogoUrl } from "@/lib/logos"
-
-export interface RocketLeagueMatch {
-  id: string
-  team: string
-  opponent: string
-  tournament: string
-  startTime: string
-  score?: {
-    team: number
-    opponent: number
-  }
-}
+import type { Match } from "@/lib/match-types"
+import { selectMatchWindow } from "@/lib/match-window"
 
 const TEAM_SLUG = "Team_Heretics"
 
-export function extractRocketLeagueMatches(...roots: HTMLElement[]): RocketLeagueMatch[] {
-  const matchesById = new Map<string, RocketLeagueMatch>()
+export function extractRocketLeagueMatches(...roots: HTMLElement[]): Match[] {
+  const matchesById = new Map<string, Match>()
 
   for (const card of roots.flatMap((root) => root.querySelectorAll(".match-ticker-card"))) {
     const timestamp = card.querySelector(".timer-object[data-timestamp], [data-match-timestamp], [data-timestamp]")
@@ -113,10 +103,6 @@ export function extractRocketLeagueMatches(...roots: HTMLElement[]): RocketLeagu
     })
   }
 
-  const matches = [...matchesById.values()]
-  const now = Date.now()
-  const past = matches.filter((match) => Date.parse(match.startTime) <= now).sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime))
-  const upcoming = matches.filter((match) => Date.parse(match.startTime) > now).sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime))
-  return [...past.slice(-10), ...upcoming.slice(0, 3)]
+  return selectMatchWindow([...matchesById.values()], Date.now(), { pastInclusive: true })
 }
 

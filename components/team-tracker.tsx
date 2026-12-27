@@ -6,9 +6,9 @@ import { OpponentLogo } from "@/components/opponent-logo"
 import { TeamHeader } from "@/components/team-header"
 import { resolveCommonsLogos } from "@/lib/commons-logos"
 import { createOpponentLogoLookup, opponentSetKey } from "@/lib/opponent-logo"
+import type { Match, ValorantMatch } from "@/lib/match-types"
 import { teamMatchUrls } from "@/lib/team-match-endpoints"
 import { fetchTrackerJson, splitTrackerMatches, startTrackerRefresh, type TrackerRefreshState } from "@/lib/tracker-refresh"
-import type { ValorantMatch } from "@/lib/valorant"
 
 type TrackerMatch = {
   id: string
@@ -29,16 +29,6 @@ type TeamConfig = {
   loader: (fresh: boolean) => Promise<TrackerMatch[]>
 }
 
-// Forma común que devuelven los endpoints de LoL, CoD y Brawl Stars.
-type SourceMatch = {
-  id: string
-  opponent: string
-  opponentLogoUrl?: string
-  tournament: string
-  startTime: string
-  score?: { team: number; opponent: number }
-}
-
 const formatDate = (value: string) =>
   new Intl.DateTimeFormat("es-ES", { day: "2-digit", month: "short" }).format(new Date(value))
 
@@ -53,7 +43,7 @@ const formatDateTime = (value: string) =>
 const resultFor = (score?: { team: number; opponent: number }): TrackerMatch["result"] =>
   !score ? "-" : score.team > score.opponent ? "W" : "L"
 
-const toTrackerMatch = (m: SourceMatch): TrackerMatch => ({
+const toTrackerMatch = (m: Match): TrackerMatch => ({
   id: m.id,
   opponent: m.opponent,
   opponentLogoUrl: m.opponentLogoUrl,
@@ -63,7 +53,7 @@ const toTrackerMatch = (m: SourceMatch): TrackerMatch => ({
   result: resultFor(m.score),
 })
 
-const normalizeList = (matches: SourceMatch[]): TrackerMatch[] => matches.map(toTrackerMatch)
+const normalizeList = (matches: Match[]): TrackerMatch[] => matches.map(toTrackerMatch)
 
 const normalizeValorant = (matches: ValorantMatch[]): TrackerMatch[] =>
   matches.map((m, i) => {
@@ -80,12 +70,12 @@ const normalizeValorant = (matches: ValorantMatch[]): TrackerMatch[] =>
   })
 
 const configs = {
-  lec: { game: "League of Legends", league: "LEC", title: "Team Heretics LEC", description: "Resultados y próximos partidos del roster de Team Heretics en la LEC.", logoSrc: "/logos/lollogo.png", loader: async (fresh) => normalizeList((await fetchTrackerJson<{ lec: SourceMatch[] }>(teamMatchUrls.lec, fresh)).lec) },
+  lec: { game: "League of Legends", league: "LEC", title: "Team Heretics LEC", description: "Resultados y próximos partidos del roster de Team Heretics en la LEC.", logoSrc: "/logos/lollogo.png", loader: async (fresh) => normalizeList((await fetchTrackerJson<{ lec: Match[] }>(teamMatchUrls.lec, fresh)).lec) },
   valorant: { game: "Valorant", league: "VCT EMEA", title: "Team Heretics Valorant", description: "Resultados y próximos partidos de Team Heretics en VCT EMEA.", logoSrc: "/logos/vctlogo.png", loader: async (fresh) => normalizeValorant(await fetchTrackerJson<ValorantMatch[]>(teamMatchUrls.valorant, fresh)) },
-  cod: { game: "Call of Duty", league: "CDL / EWC", title: "Team Heretics CoD", description: "Resultados y próximos partidos de Team Heretics en Call of Duty.", logoSrc: "/logos/thcodlogo.jpg", loader: async (fresh) => normalizeList(await fetchTrackerJson<SourceMatch[]>(teamMatchUrls.cod, fresh)) },
-  brawlstars: { game: "Brawl Stars", league: "BSL / BSC", title: "Team Heretics Brawl Stars", description: "Resultados y próximos partidos de Team Heretics en Brawl Stars.", logoSrc: "/logos/bslogo.png", loader: async (fresh) => normalizeList(await fetchTrackerJson<SourceMatch[]>(teamMatchUrls.brawlstars, fresh)) },
-  r6s: { game: "Rainbow Six Siege", league: "R6S", title: "Team Heretics R6S", description: "Resultados y próximos partidos de Team Heretics en Rainbow Six Siege.", logoSrc: "/logos/r6slogo.png", loader: async (fresh) => normalizeList(await fetchTrackerJson<SourceMatch[]>(teamMatchUrls.r6s, fresh)) },
-  rocketleague: { game: "Rocket League", league: "Rocket League", title: "Team Heretics Rocket League", description: "Resultados y próximos partidos de Team Heretics en Rocket League.", logoSrc: "/logos/rl-logo.png", loader: async (fresh) => normalizeList(await fetchTrackerJson<SourceMatch[]>(teamMatchUrls.rocketleague, fresh)) },
+  cod: { game: "Call of Duty", league: "CDL / EWC", title: "Team Heretics CoD", description: "Resultados y próximos partidos de Team Heretics en Call of Duty.", logoSrc: "/logos/thcodlogo.jpg", loader: async (fresh) => normalizeList(await fetchTrackerJson<Match[]>(teamMatchUrls.cod, fresh)) },
+  brawlstars: { game: "Brawl Stars", league: "BSL / BSC", title: "Team Heretics Brawl Stars", description: "Resultados y próximos partidos de Team Heretics en Brawl Stars.", logoSrc: "/logos/bslogo.png", loader: async (fresh) => normalizeList(await fetchTrackerJson<Match[]>(teamMatchUrls.brawlstars, fresh)) },
+  r6s: { game: "Rainbow Six Siege", league: "R6S", title: "Team Heretics R6S", description: "Resultados y próximos partidos de Team Heretics en Rainbow Six Siege.", logoSrc: "/logos/r6slogo.png", loader: async (fresh) => normalizeList(await fetchTrackerJson<Match[]>(teamMatchUrls.r6s, fresh)) },
+  rocketleague: { game: "Rocket League", league: "Rocket League", title: "Team Heretics Rocket League", description: "Resultados y próximos partidos de Team Heretics en Rocket League.", logoSrc: "/logos/rl-logo.png", loader: async (fresh) => normalizeList(await fetchTrackerJson<Match[]>(teamMatchUrls.rocketleague, fresh)) },
 } satisfies Record<string, TeamConfig>
 
 export function TeamTracker({ team }: { team: keyof typeof configs }) {

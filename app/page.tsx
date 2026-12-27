@@ -1,26 +1,13 @@
-import type { Metadata } from "next"
 import { CompetitionCard } from "@/components/competition-card"
 import { TeamHeader } from "@/components/team-header"
+import { pageMetadata } from "@/lib/page-metadata"
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
+  path: "/",
   title: "Team Heretics | Match tracker",
   description:
     "Resultados y próximos partidos de Team Heretics en League of Legends, Valorant, Call of Duty, Brawl Stars, Rainbow Six Siege y Rocket League.",
-  alternates: { canonical: "/" },
-  openGraph: {
-    title: "Team Heretics | Match tracker",
-    description:
-      "Resultados y próximos partidos de Team Heretics en League of Legends, Valorant, Call of Duty, Brawl Stars, Rainbow Six Siege y Rocket League.",
-    url: "/",
-    images: [{ url: "/og/og-default.png", width: 1200, height: 630 }],
-  },
-  twitter: {
-    title: "Team Heretics | Match tracker",
-    description:
-      "Resultados y próximos partidos de Team Heretics en League of Legends, Valorant, Call of Duty, Brawl Stars, Rainbow Six Siege y Rocket League.",
-    images: ["/og/og-default.png"],
-  },
-}
+})
 
 const competitions = [
   { href: "/lol/lec", game: "League of Legends", team: "Team Heretics", league: "LEC", accent: "lec", logoSrc: "/logos/lollogo.png" },

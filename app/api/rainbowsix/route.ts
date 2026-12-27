@@ -3,31 +3,18 @@ import { parse, type HTMLElement } from "node-html-parser"
 import { cachedByKey } from "@/lib/api-cache"
 import { enforceRateLimit } from "@/lib/rate-limit"
 import { resolveDisplayName, resolveLogoUrl } from "@/lib/logos"
+import type { Match } from "@/lib/match-types"
+import { selectMatchWindow } from "@/lib/match-window"
+import { normalizeTeamName } from "@/lib/team-name"
 
 export const runtime = "nodejs"
 export const revalidate = 300
 
-interface R6SMatch {
-  id: string
-  team: string
-  opponent: string
-  opponentLogoUrl?: string
-  tournament: string
-  startTime: string
-  score?: {
-    team: number
-    opponent: number
-  }
-}
-
 const LIQUIPEDIA_BASE = "https://liquipedia.net/rainbowsix"
 const TEAM_SLUG = "Team_Heretics"
 const TEAM_NAME = "Team Heretics"
-const MAX_UPCOMING = 3
-const MAX_RECENT = 10
 
-const normalizeName = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "")
-const isOwnTeam = (value: string) => normalizeName(value).includes("heretics")
+const isOwnTeam = (value: string) => normalizeTeamName(value).includes("heretics")
 
 async function fetchWithTimeout(url: string, timeoutMs: number) {
   const userAgent = process.env.LIQUIPEDIA_UA || "HereticsTrackerBot/1.0"
@@ -79,7 +66,7 @@ function extractTimestamp(row: HTMLElement): number | null {
   return null
 }
 
-function extractScore(row: HTMLElement): R6SMatch["score"] {
+function extractScore(row: HTMLElement): Match["score"] {
   const scoreText = row
     .querySelectorAll("td")
     .map((cell) => cell.text.replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim())
@@ -91,7 +78,7 @@ function extractScore(row: HTMLElement): R6SMatch["score"] {
   return match ? { team: Number(match[1]), opponent: Number(match[2]) } : undefined
 }
 
-async function scrapeMatches(): Promise<R6SMatch[]> {
+async function scrapeMatches(): Promise<Match[]> {
   const cacheWindow = Math.floor(Date.now() / 300_000)
   const apiUrl = `${LIQUIPEDIA_BASE}/api.php?action=parse&page=${TEAM_SLUG}&prop=text&format=json&origin=*&redirects=1&_=${cacheWindow}`
   const response = await fetchWithTimeout(apiUrl, 10000)
@@ -102,7 +89,7 @@ async function scrapeMatches(): Promise<R6SMatch[]> {
   if (!html) return []
 
   const root = parse(html)
-  const matches: R6SMatch[] = []
+  const matches: Match[] = []
   const seen = new Set<string>()
 
   for (const row of root.querySelectorAll("tr")) {
@@ -194,15 +181,7 @@ async function scrapeMatches(): Promise<R6SMatch[]> {
     }
   }
 
-  const now = Date.now()
-  const past = matches
-    .filter((match) => new Date(match.startTime).getTime() < now)
-    .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
-  const upcoming = matches
-    .filter((match) => new Date(match.startTime).getTime() >= now)
-    .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
-
-  return [...past.slice(-MAX_RECENT), ...upcoming.slice(0, MAX_UPCOMING)]
+  return selectMatchWindow(matches, Date.now())
 }
 
 export async function GET(request: Request) {
