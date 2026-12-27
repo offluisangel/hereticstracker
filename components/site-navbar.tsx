@@ -7,13 +7,13 @@ import { useRef, useState } from "react"
 import { TeamLink } from "@/components/team-link"
 
 const links = [
-  { href: "/", label: "Inicio" },
-  { href: "/lol/lec", label: "LEC" },
-  { href: "/valorant", label: "Valorant" },
-  { href: "/cod", label: "CoD" },
-  { href: "/brawlstars", label: "Brawl Stars" },
-  { href: "/r6s", label: "Rainbow Six" },
-  { href: "/rocketleague", label: "Rocket League" },
+  { href: "/", label: "Inicio", accent: "home" },
+  { href: "/lol/lec", label: "LEC", accent: "lec" },
+  { href: "/valorant", label: "Valorant", accent: "valorant" },
+  { href: "/cod", label: "CoD", accent: "cod" },
+  { href: "/brawlstars", label: "Brawl Stars", accent: "brawlstars" },
+  { href: "/r6s", label: "Rainbow Six", accent: "r6s" },
+  { href: "/rocketleague", label: "Rocket League", accent: "rocketleague" },
 ]
 
 export function SiteNavbar() {
@@ -21,29 +21,36 @@ export function SiteNavbar() {
   const [menuPath, setMenuPath] = useState<string | null>(null)
   const toggle = useRef<HTMLButtonElement>(null)
   const open = menuPath === pathname
+  const isCurrent = (href: string) => href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`)
+  const activeAccent = links.find(({ href }) => isCurrent(href))?.accent ?? "home"
 
-  const renderLinks = (mobile = false) => links.map(({ href, label }) => (
-    <li key={href}>
-      <TeamLink
-        href={href}
-        aria-current={pathname === href ? "page" : undefined}
-        onClick={mobile ? () => {
-          if (href === pathname) toggle.current?.focus()
-          setMenuPath(null)
-        } : undefined}
-        className="navbar-link"
-      >
-        {label}
-        {mobile && pathname === href ? <Check size={16} aria-hidden="true" /> : null}
-      </TeamLink>
-    </li>
-  ))
-
+  const renderLinks = (mobile = false) => links.map(({ href, label, accent }) => {
+    const current = isCurrent(href)
+    return (
+      <li key={href}>
+        <TeamLink
+          href={href}
+          aria-current={current ? "page" : undefined}
+          onClick={mobile ? () => {
+            if (current) toggle.current?.focus()
+            setMenuPath(null)
+          } : undefined}
+          className={`navbar-link accent--${accent}`}
+        >
+          <span className="navbar-link__label">
+            <span className="navbar-link__dot" aria-hidden="true" />
+            {label}
+          </span>
+          {mobile && current ? <Check size={16} aria-hidden="true" /> : null}
+        </TeamLink>
+      </li>
+    )
+  })
   return (
     <>
       <a className="skip-link" href="#main-content">Ir al contenido</a>
       <header
-        className="site-navbar"
+        className={`site-navbar accent--${activeAccent}`}
         onBlur={(event) => {
           if (open && !event.currentTarget.contains(event.relatedTarget)) setMenuPath(null)
         }}
@@ -72,7 +79,8 @@ export function SiteNavbar() {
             aria-controls="mobile-navigation"
             onClick={() => setMenuPath(open ? null : pathname)}
           >
-            {open ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
+            <span className="navbar-toggle-label" aria-hidden="true">{open ? "Cerrar" : "Menú"}</span>
+            {open ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
           </button>
           <nav id="mobile-navigation" aria-label="Navegación móvil" className="navbar-mobile" hidden={!open}>
             <ul>{renderLinks(true)}</ul>
