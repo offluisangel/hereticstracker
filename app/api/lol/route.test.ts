@@ -38,6 +38,7 @@ function expectedMatch(timestamp: number) {
 }
 
 test("GET reports upstream failures without turning them into cached empty schedules", async (t) => {
+  t.mock.method(console, "error", () => {})
   let now = Date.parse("2026-12-10T23:00:00Z")
   t.mock.method(Date, "now", () => now)
   let unavailable = true

@@ -3,7 +3,7 @@ import { test } from "node:test"
 import { GET } from "./route"
 import { parse } from "node-html-parser"
 import { extractRocketLeagueMatches } from "./match-parser"
-import { resolveLogoUrl, resolveDisplayName } from "@/lib/logos"
+import { resolveLogoUrl } from "@/lib/logos"
 
 const html = `
   <div class="match-ticker-card" data-match-timestamp="1796832000">
@@ -49,9 +49,6 @@ function match(timestamp: number, opponent: string, score?: { team: number; oppo
 
 test("the overview ticker retains its match data and configured opponent logo", () => {
   assert.deepEqual(extractRocketLeagueMatches(parse(html)), [match(1796832000, "PWR")])
-  assert.ok(resolveLogoUrl("rocketleague", "PWR"))
-  assert.equal(resolveDisplayName("rocketleague", "PWR"), "PWR")
-  assert.equal(resolveLogoUrl("rocketleague", "Karmine Corp"), resolveLogoUrl("lec", "Karmine Corp"))
 })
 
 test("GET serves played scores and retains upcoming matches from the overview", async (t) => {

@@ -7,6 +7,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON -r ./scripts/test-setup.cjs --test \"app/**/*.test.ts\" \"lib/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "lint": "next lint"
   },
