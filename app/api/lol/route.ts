@@ -1,27 +1,14 @@
 import { NextResponse } from "next/server"
-import { parse, type HTMLElement } from "node-html-parser"
+import { parse } from "node-html-parser"
 import { cachedByKey } from "@/lib/api-cache"
 import { enforceRateLimit } from "@/lib/rate-limit"
 import { resolveDisplayName, resolveLogoUrl, type LeagueKey } from "@/lib/logos"
+import type { Match } from "@/lib/match-types"
+import { selectMatchWindow } from "@/lib/match-window"
+import { normalizeTeamName } from "@/lib/team-name"
 
 export const runtime = "nodejs"
 
-interface LolMatch {
-  id: string
-  team: string
-  opponent: string
-  opponentLogoUrl?: string
-  tournament: string
-  startTime: string // ISO string
-  score?: {
-    team: number
-    opponent: number
-  }
-}
-
-// Liquipedia usa dos estructuras distintas para partidos:
-//   - "table2" (historial) -> filas <tr>
-//   - "Upcoming Matches"   -> tarjetas .match-info
 const SELECTORS = {
   rows: "tr",
   cards: ".match-info",
@@ -34,8 +21,6 @@ const SELECTORS = {
 
 const LIQUIPEDIA_BASE = "https://liquipedia.net/leagueoflegends"
 
-const normalizeName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "")
-
 const extractTeamFromHref = (href: string) => {
   const base = href.split("#")[0].split("?")[0]
   const segment = base.split("/").filter(Boolean).pop() || ""
@@ -45,11 +30,11 @@ const extractTeamFromHref = (href: string) => {
 const linkDepth = (href: string) => href.split("/").filter(Boolean).length
 
 const isSameTeam = (candidate: string, teamName: string, teamSlug: string) => {
-  const n = normalizeName(candidate)
-  const slugNorm = normalizeName(teamSlug)
-  const slugSpaced = normalizeName(teamSlug.replace(/_/g, " "))
-  const nameNorm = normalizeName(teamName)
-  const initials = normalizeName(teamName.split(/\s+/).map((w) => w[0]).join(""))
+  const n = normalizeTeamName(candidate)
+  const slugNorm = normalizeTeamName(teamSlug)
+  const slugSpaced = normalizeTeamName(teamSlug.replace(/_/g, " "))
+  const nameNorm = normalizeTeamName(teamName)
+  const initials = normalizeTeamName(teamName.split(/\s+/).map((w) => w[0]).join(""))
   const variants = new Set([
     nameNorm,
     slugNorm,
@@ -65,25 +50,32 @@ const isSameTeam = (candidate: string, teamName: string, teamSlug: string) => {
   return variants.has(n) || n.includes("heretics")
 }
 
-const fetchWithTimeout = async (url: string, timeoutMs: number) => {
+const fetchTeamPage = async (teamSlug: string) => {
   const userAgent =
     process.env.LIQUIPEDIA_UA ||
     "HereticsTrackerBot/1.0 (configura LIQUIPEDIA_UA en el entorno)"
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), timeoutMs)
+  const timeout = setTimeout(() => controller.abort(), 8000)
+  const url = `${LIQUIPEDIA_BASE}/api.php?action=parse&page=${encodeURIComponent(teamSlug)}&prop=text&format=json&origin=*&redirects=1`
   try {
-    const pageUrl = `${LIQUIPEDIA_BASE}/${url.split("page=")[1]?.split("&")[0] ?? ""}`
-    return await fetch(url, {
+    const response = await fetch(url, {
       headers: {
         "User-Agent": userAgent,
         "Api-User-Agent": userAgent,
         Accept: "application/json,text/html;q=0.9,*/*;q=0.8",
         "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
-        Referer: pageUrl,
+        Referer: `${LIQUIPEDIA_BASE}/${teamSlug}`,
       },
-      next: { revalidate: 300 },
+      cache: "no-store",
       signal: controller.signal,
     })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    const json = (await response.json()) as { parse?: { text?: { "*"?: string } } } | null
+    const html = json?.parse?.text?.["*"]
+    if (typeof html !== "string" || !html.trim()) {
+      throw new Error("Liquipedia response is missing page HTML")
+    }
+    return html
   } finally {
     clearTimeout(timeout)
   }
@@ -93,34 +85,13 @@ async function scrapeTeamMatches(
   teamSlug: string,
   teamName: string,
   league: LeagueKey
-): Promise<LolMatch[]> {
-  const apiUrl = `${LIQUIPEDIA_BASE}/api.php?action=parse&page=${encodeURIComponent(teamSlug)}&prop=text&format=json&origin=*&redirects=1`
-
+): Promise<Match[]> {
   try {
-    let response = await fetchWithTimeout(apiUrl, 8000)
-    if (!response.ok) {
-      response = await fetchWithTimeout(apiUrl, 8000)
-    }
-
-    if (!response.ok) {
-      console.error(`[LoL API] Error HTTP ${response.status} para ${teamSlug}`)
-      throw new Error(`HTTP ${response.status}`)
-    }
-
-    const json = (await response.json()) as {
-      parse?: { text?: { "*"?: string } }
-    }
-    const html = json?.parse?.text?.["*"]
-    if (!html) {
-      console.warn(`[LoL API] HTML vacío para ${teamSlug}`)
-      return []
-    }
-
-    const root = parse(html)
-    const matches: LolMatch[] = []
+    const root = parse(await fetchTeamPage(teamSlug))
+    const matches: Match[] = []
     const seen = new Set<string>()
 
-    const maybeAdd = (entry: LolMatch) => {
+    const maybeAdd = (entry: Match) => {
       if (seen.has(entry.id)) return
       seen.add(entry.id)
       matches.push(entry)
@@ -218,7 +189,6 @@ async function scrapeTeamMatches(
 
         let rawOpponent = rowNames.filter((n) => !isSameTeam(n, teamName, teamSlug)).pop()
 
-        // Fallback
         if (!rawOpponent) {
           rawOpponent = card
             .querySelectorAll(SELECTORS.teamLink)
@@ -266,25 +236,53 @@ async function scrapeTeamMatches(
       }
     }
 
-    const now = Date.now()
-    const past = matches
-      .filter((m) => new Date(m.startTime).getTime() < now)
-      .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
-    const upcoming = matches
-      .filter((m) => new Date(m.startTime).getTime() >= now)
-      .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
-      .slice(0, 3)
-    const sorted = [...past.slice(-10), ...upcoming]
+    for (const card of root.querySelectorAll(".match-ticker-card[data-match-timestamp]")) {
+      const ts = card.getAttribute("data-match-timestamp") ?? ""
+      if (!/^\d+$/.test(ts)) continue
+      const start = new Date(Number(ts) * 1000)
+      if (Number.isNaN(start.getTime())) continue
+
+      const tournamentNode = card.querySelector(".match-ticker-card-tournament-name")
+      const tournamentLinks = new Set(tournamentNode?.querySelectorAll(SELECTORS.teamLink))
+      const opponents = new Map<string, string>()
+      let hasTrackedTeam = false
+      for (const anchor of card.querySelectorAll(SELECTORS.teamLink)) {
+        const href = anchor.getAttribute("href") || ""
+        if (tournamentLinks.has(anchor) || linkDepth(href) !== 2 || /[:?#]/.test(href)) continue
+        const slug = extractTeamFromHref(href)
+        const name = anchor.getAttribute("title")?.trim() || anchor.text.trim() || slug
+        if (isSameTeam(slug, teamName, teamSlug) || isSameTeam(name, teamName, teamSlug)) {
+          hasTrackedTeam = true
+        } else {
+          opponents.set(slug, name)
+        }
+      }
+      if (!hasTrackedTeam || opponents.size !== 1) continue
+      const [rawOpponent] = opponents.values()
+      const tournament = tournamentNode?.text.trim()
+      if (!rawOpponent || !tournament) continue
+
+      const opponent = resolveDisplayName(league, rawOpponent)
+      const opponentLogoUrl = resolveLogoUrl(league, rawOpponent)
+      maybeAdd({
+        id: `${teamSlug}-${ts}-${opponent}`,
+        team: teamName,
+        opponent,
+        ...(opponentLogoUrl ? { opponentLogoUrl } : {}),
+        tournament,
+        startTime: start.toISOString(),
+      })
+    }
+
+    const sorted = selectMatchWindow(matches, Date.now())
 
     console.log(`[LoL API] ${sorted.length} partidos normalizados para ${teamSlug}`)
     return sorted
   } catch (error) {
     console.error(`[LoL API] Error scraping ${teamSlug}:`, error)
-    return []
+    throw error
   }
 }
-
-export const revalidate = 300 // ISR: revalidate cada 5 minutos
 
 const CACHE_TTL_MS = 300_000
 
@@ -292,20 +290,11 @@ export async function GET(request: Request) {
   const blocked = await enforceRateLimit(request, "lol")
   if (blocked) return blocked
 
-  try {
-    const data = await cachedByKey("lol:matches", CACHE_TTL_MS, async () => {
-      const lecMatches = await scrapeTeamMatches("Team_Heretics", "Team Heretics", "lec")
-      console.log(`[LoL API] Obtenidos ${lecMatches.length} partidos LEC`)
-      return { lec: lecMatches }
-    })
-
-    return NextResponse.json(data, {
-      headers: {
-        "Cache-Control": "public, max-age=120, s-maxage=300, stale-while-revalidate=600",
-      },
-    })
-  } catch (error) {
-    console.error("[LoL API] Error en GET handler:", error)
-    return NextResponse.json({ lec: [] }, { status: 200 })
-  }
+  const lec = await cachedByKey("lol:matches", CACHE_TTL_MS, () =>
+    scrapeTeamMatches("Team_Heretics", "Team Heretics", "lec").catch(() => null),
+  )
+  return NextResponse.json({ lec: lec ?? [] }, {
+    status: lec === null ? 502 : 200,
+    headers: { "Cache-Control": "no-store" },
+  })
 }

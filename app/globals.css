@@ -19,6 +19,7 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.accent--home { --accent: var(--gold-light); }
 .accent--lec { --accent: #60a5fa; }
 .accent--valorant { --accent: #f472b6; }
 .accent--cod { --accent: #fb923c; }
@@ -112,7 +113,7 @@ button { cursor: pointer; }
 }
 
 .navbar-link[aria-current="page"], .navbar-toggle[aria-expanded="true"] {
-  color: var(--gold-light);
+  color: var(--accent);
   background: var(--surface-2);
 }
 
@@ -121,11 +122,15 @@ button { cursor: pointer; }
   position: absolute;
   inset: auto 12px -12px;
   height: 2px;
-  background: var(--gold);
+  background: var(--accent);
 }
 
-.navbar-link:hover, .navbar-toggle:hover { color: var(--cream); background-color: var(--surface-2); }
-.navbar-toggle { justify-content: center; min-width: 44px; border: 1px solid var(--line); color: var(--gold-light); }
+.navbar-link:hover, .navbar-toggle:hover {
+  color: var(--accent);
+  background-color: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
+}
+.navbar-link:focus-visible, .navbar-toggle:focus-visible { outline-color: var(--accent); }
+.navbar-toggle { justify-content: center; min-width: 44px; border: 1px solid var(--line); color: var(--accent); }
 .navbar-toggle, .navbar-mobile { display: none; }
 
 .site-footer { margin-top: auto; border-top: 1px solid var(--line); background: var(--surface); }
@@ -361,6 +366,17 @@ button { cursor: pointer; }
   object-fit: contain;
 }
 
+.opponent-logo-initials {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
 .match-tournament {
   color: var(--muted);
   font-size: 13px;
@@ -470,8 +486,6 @@ button { cursor: pointer; }
   .competition-card__arrow { grid-column: 3; grid-row: 1 / span 2; }
   .tracker-error { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
   .tracker-error button { grid-column: 2; justify-self: start; }
-  /* Keep every field. Reflow each native table row instead of hiding columns. */
-
   .match-table, .match-table tbody {
     display: block;
   }

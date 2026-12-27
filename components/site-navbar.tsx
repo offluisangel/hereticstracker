@@ -7,13 +7,13 @@ import { useRef, useState } from "react"
 import { TeamLink } from "@/components/team-link"
 
 const links = [
-  { href: "/", label: "Inicio" },
-  { href: "/lol/lec", label: "LEC" },
-  { href: "/valorant", label: "Valorant" },
-  { href: "/cod", label: "CoD" },
-  { href: "/brawlstars", label: "Brawl Stars" },
-  { href: "/r6s", label: "Rainbow Six" },
-  { href: "/rocketleague", label: "Rocket League" },
+  { href: "/", label: "Inicio", accent: "home" },
+  { href: "/lol/lec", label: "LEC", accent: "lec" },
+  { href: "/valorant", label: "Valorant", accent: "valorant" },
+  { href: "/cod", label: "CoD", accent: "cod" },
+  { href: "/brawlstars", label: "Brawl Stars", accent: "brawlstars" },
+  { href: "/r6s", label: "Rainbow Six", accent: "r6s" },
+  { href: "/rocketleague", label: "Rocket League", accent: "rocketleague" },
 ]
 
 export function SiteNavbar() {
@@ -21,8 +21,9 @@ export function SiteNavbar() {
   const [menuPath, setMenuPath] = useState<string | null>(null)
   const toggle = useRef<HTMLButtonElement>(null)
   const open = menuPath === pathname
+  const activeAccent = links.find(({ href }) => href === pathname)?.accent ?? "home"
 
-  const renderLinks = (mobile = false) => links.map(({ href, label }) => (
+  const renderLinks = (mobile = false) => links.map(({ href, label, accent }) => (
     <li key={href}>
       <TeamLink
         href={href}
@@ -31,7 +32,7 @@ export function SiteNavbar() {
           if (href === pathname) toggle.current?.focus()
           setMenuPath(null)
         } : undefined}
-        className="navbar-link"
+        className={`navbar-link accent--${accent}`}
       >
         {label}
         {mobile && pathname === href ? <Check size={16} aria-hidden="true" /> : null}
@@ -43,7 +44,7 @@ export function SiteNavbar() {
     <>
       <a className="skip-link" href="#main-content">Ir al contenido</a>
       <header
-        className="site-navbar"
+        className={`site-navbar accent--${activeAccent}`}
         onBlur={(event) => {
           if (open && !event.currentTarget.contains(event.relatedTarget)) setMenuPath(null)
         }}

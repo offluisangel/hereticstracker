@@ -1,3 +1,5 @@
+import { normalizeTeamName } from "@/lib/team-name"
+
 export type LeagueKey = "lec" | "vct" | "cdl" | "brawl" | "r6s" | "rocketleague"
 
 interface TeamRecord {
@@ -88,8 +90,6 @@ const TEAMS: Record<LeagueKey, Record<string, TeamRecord>> = {
   },
 }
 
-const normalizeKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "")
-
 interface TeamMatch {
   id: string
   displayName?: string
@@ -97,7 +97,7 @@ interface TeamMatch {
 }
 
 function findTeam(league: LeagueKey, rawName: string): TeamMatch | undefined {
-  const key = normalizeKey(rawName)
+  const key = normalizeTeamName(rawName)
   const teams = TEAMS[league]
   if (!teams) return undefined
 
@@ -117,9 +117,19 @@ function findTeam(league: LeagueKey, rawName: string): TeamMatch | undefined {
   return best ? { id: best.id, ...best.record } : undefined
 }
 
+const sharedLogos = new Map<string, string | undefined>()
+for (const teams of Object.values(TEAMS)) {
+  for (const { displayName, logo } of Object.values(teams)) {
+    if (!logo || !displayName || !displayName.trim().includes(" ")) continue
+    const name = displayName.trim().toLowerCase()
+    const conflict = sharedLogos.has(name) && sharedLogos.get(name) !== logo
+    sharedLogos.set(name, conflict ? undefined : logo)
+  }
+}
+
 export const resolveLogoUrl = (league: LeagueKey, opponentName: string): string | undefined => {
   const logo = findTeam(league, opponentName)?.logo
-  return logo || undefined
+  return logo || sharedLogos.get(opponentName.trim().toLowerCase())
 }
 
 export const resolveDisplayName = (league: LeagueKey, name: string): string =>

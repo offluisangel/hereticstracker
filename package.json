@@ -7,13 +7,13 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON -r ./scripts/test-setup.cjs --test \"app/**/*.test.ts\" \"lib/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "lint": "next lint"
   },
   "dependencies": {
     "@upstash/ratelimit": "^2.0.8",
     "@upstash/redis": "^1.38.4",
-    "framer-motion": "^13.2.0",
     "lucide-react": "^1.43.0",
     "next": "^15.5.25",
     "node-html-parser": "^9.0.4",

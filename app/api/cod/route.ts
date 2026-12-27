@@ -3,22 +3,12 @@ import { parse, type HTMLElement } from "node-html-parser"
 import { cachedByKey } from "@/lib/api-cache"
 import { enforceRateLimit } from "@/lib/rate-limit"
 import { resolveDisplayName, resolveLogoUrl, type LeagueKey } from "@/lib/logos"
+import type { Match } from "@/lib/match-types"
+import { selectMatchWindow } from "@/lib/match-window"
+import { normalizeTeamName } from "@/lib/team-name"
 
 export const runtime = "nodejs"
 export const revalidate = 300
-
-interface CodMatch {
-  id: string
-  team: string
-  opponent: string
-  opponentLogoUrl?: string
-  tournament: string
-  startTime: string
-  score?: {
-    team: number
-    opponent: number
-  }
-}
 
 const SELECTORS = {
   rows: "tr",
@@ -27,10 +17,6 @@ const SELECTORS = {
 }
 
 const LIQUIPEDIA_BASE = "https://liquipedia.net/callofduty"
-const MAX_UPCOMING_MATCHES = 3
-const MAX_RECENT_MATCHES = 10
-
-const normalizeName = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "")
 
 const extractTeamFromHref = (href: string) => {
   const segment = href.split("#")[0].split("?")[0].split("/").filter(Boolean).pop() || ""
@@ -61,7 +47,7 @@ async function scrapeTeamMatches(
   teamSlug: string,
   teamName: string,
   league: LeagueKey
-): Promise<CodMatch[]> {
+): Promise<Match[]> {
   const apiUrl = `${LIQUIPEDIA_BASE}/api.php?action=parse&page=${encodeURIComponent(teamSlug)}&prop=text&format=json&origin=*&redirects=1`
 
   try {
@@ -73,7 +59,7 @@ async function scrapeTeamMatches(
     if (!html) return []
 
     const root = parse(html)
-    const matches: CodMatch[] = []
+    const matches: Match[] = []
     const seen = new Set<string>()
 
     for (const row of root.querySelectorAll(SELECTORS.rows)) {
@@ -86,14 +72,14 @@ async function scrapeTeamMatches(
         if (Number.isNaN(start.getTime())) continue
 
         const anchored = row.querySelectorAll(SELECTORS.teamLink).map((anchor) => ({
-          text: anchor.text.trim(),
+          text: (anchor.getAttribute("title") || anchor.text).trim().replace(/ \(page does not exist\)$/i, ""),
           href: anchor.getAttribute("href") || "",
         }))
         const linkDepth = (href: string) => href.split("/").filter(Boolean).length
         const teamLike = anchored.filter((anchor) => anchor.text && linkDepth(anchor.href) === 2)
-        const ownName = normalizeName(teamName)
+        const ownName = normalizeTeamName(teamName)
         const opponentLink = teamLike
-          .filter((anchor) => normalizeName(anchor.text) !== ownName && !normalizeName(extractTeamFromHref(anchor.href)).includes("heretics"))
+          .filter((anchor) => normalizeTeamName(anchor.text) !== ownName && !normalizeTeamName(extractTeamFromHref(anchor.href)).includes("heretics"))
           .pop()
 const rawOpponent = opponentLink?.text.trim() || ""
         const opponent = resolveDisplayName(league, rawOpponent)
@@ -143,15 +129,7 @@ async function scrapeCodMatches() {
   ])
   const allMatches = [...miamiMatches, ...teamMatches]
   const unique = Array.from(new Map(allMatches.map((match) => [match.id, match])).values())
-  const now = Date.now()
-  const past = unique
-    .filter((match) => new Date(match.startTime).getTime() < now)
-    .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
-  const upcoming = unique
-    .filter((match) => new Date(match.startTime).getTime() >= now)
-    .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
-
-  return [...past.slice(-MAX_RECENT_MATCHES), ...upcoming.slice(0, MAX_UPCOMING_MATCHES)]
+  return selectMatchWindow(unique, Date.now())
 }
 
 const CACHE_TTL_MS = 300_000
