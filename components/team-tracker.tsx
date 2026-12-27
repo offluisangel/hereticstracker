@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { CalendarDays, CircleAlert, ClipboardList, LoaderCircle, RotateCw } from "lucide-react"
 import { TeamHeader } from "@/components/team-header"
-import { fetchApiJson } from "@/lib/http-client"
 import { teamMatchUrls } from "@/lib/team-match-endpoints"
+import { fetchTrackerJson, splitTrackerMatches, startTrackerRefresh, type TrackerRefreshState } from "@/lib/tracker-refresh"
 import type { ValorantMatch } from "@/lib/valorant"
 
 type TrackerMatch = {
@@ -23,7 +23,7 @@ type TeamConfig = {
   title: string
   description: string
   logoSrc: string
-  loader: () => Promise<TrackerMatch[]>
+  loader: (fresh: boolean) => Promise<TrackerMatch[]>
 }
 
 // Forma común que devuelven los endpoints de LoL, CoD y Brawl Stars.
@@ -77,44 +77,42 @@ const normalizeValorant = (matches: ValorantMatch[]): TrackerMatch[] =>
   })
 
 const configs = {
-  lec: { game: "League of Legends", league: "LEC", title: "Team Heretics LEC", description: "Resultados y próximos partidos del roster de Team Heretics en la LEC.", logoSrc: "/logos/lollogo.png", loader: async () => normalizeList((await fetchApiJson<{ lec: SourceMatch[] }>(teamMatchUrls.lec)).lec) },
-  valorant: { game: "Valorant", league: "VCT EMEA", title: "Team Heretics Valorant", description: "Resultados y próximos partidos de Team Heretics en VCT EMEA.", logoSrc: "/logos/vctlogo.png", loader: async () => normalizeValorant(await fetchApiJson<ValorantMatch[]>(teamMatchUrls.valorant)) },
-  cod: { game: "Call of Duty", league: "CDL / EWC", title: "Team Heretics CoD", description: "Resultados y próximos partidos de Team Heretics en Call of Duty.", logoSrc: "/logos/thcodlogo.jpg", loader: async () => normalizeList(await fetchApiJson<SourceMatch[]>(teamMatchUrls.cod)) },
-  brawlstars: { game: "Brawl Stars", league: "BSL / BSC", title: "Team Heretics Brawl Stars", description: "Resultados y próximos partidos de Team Heretics en Brawl Stars.", logoSrc: "/logos/bslogo.png", loader: async () => normalizeList(await fetchApiJson<SourceMatch[]>(teamMatchUrls.brawlstars)) },
-  r6s: { game: "Rainbow Six Siege", league: "R6S", title: "Team Heretics R6S", description: "Resultados y próximos partidos de Team Heretics en Rainbow Six Siege.", logoSrc: "/logos/r6slogo.png", loader: async () => normalizeList(await fetchApiJson<SourceMatch[]>(teamMatchUrls.r6s)) },
-  rocketleague: { game: "Rocket League", league: "Rocket League", title: "Team Heretics Rocket League", description: "Resultados y próximos partidos de Team Heretics en Rocket League.", logoSrc: "/logos/rl-logo.png", loader: async () => normalizeList(await fetchApiJson<SourceMatch[]>(teamMatchUrls.rocketleague)) },
+  lec: { game: "League of Legends", league: "LEC", title: "Team Heretics LEC", description: "Resultados y próximos partidos del roster de Team Heretics en la LEC.", logoSrc: "/logos/lollogo.png", loader: async (fresh) => normalizeList((await fetchTrackerJson<{ lec: SourceMatch[] }>(teamMatchUrls.lec, fresh)).lec) },
+  valorant: { game: "Valorant", league: "VCT EMEA", title: "Team Heretics Valorant", description: "Resultados y próximos partidos de Team Heretics en VCT EMEA.", logoSrc: "/logos/vctlogo.png", loader: async (fresh) => normalizeValorant(await fetchTrackerJson<ValorantMatch[]>(teamMatchUrls.valorant, fresh)) },
+  cod: { game: "Call of Duty", league: "CDL / EWC", title: "Team Heretics CoD", description: "Resultados y próximos partidos de Team Heretics en Call of Duty.", logoSrc: "/logos/thcodlogo.jpg", loader: async (fresh) => normalizeList(await fetchTrackerJson<SourceMatch[]>(teamMatchUrls.cod, fresh)) },
+  brawlstars: { game: "Brawl Stars", league: "BSL / BSC", title: "Team Heretics Brawl Stars", description: "Resultados y próximos partidos de Team Heretics en Brawl Stars.", logoSrc: "/logos/bslogo.png", loader: async (fresh) => normalizeList(await fetchTrackerJson<SourceMatch[]>(teamMatchUrls.brawlstars, fresh)) },
+  r6s: { game: "Rainbow Six Siege", league: "R6S", title: "Team Heretics R6S", description: "Resultados y próximos partidos de Team Heretics en Rainbow Six Siege.", logoSrc: "/logos/r6slogo.png", loader: async (fresh) => normalizeList(await fetchTrackerJson<SourceMatch[]>(teamMatchUrls.r6s, fresh)) },
+  rocketleague: { game: "Rocket League", league: "Rocket League", title: "Team Heretics Rocket League", description: "Resultados y próximos partidos de Team Heretics en Rocket League.", logoSrc: "/logos/rl-logo.png", loader: async (fresh) => normalizeList(await fetchTrackerJson<SourceMatch[]>(teamMatchUrls.rocketleague, fresh)) },
 } satisfies Record<string, TeamConfig>
 
 export function TeamTracker({ team }: { team: keyof typeof configs }) {
+  return <TeamTrackerView key={team} team={team} />
+}
+
+function TeamTrackerView({ team }: { team: keyof typeof configs }) {
   const config = configs[team]
-  const [matches, setMatches] = useState<TrackerMatch[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
-  const [attempt, setAttempt] = useState(0)
+  const [state, setState] = useState<TrackerRefreshState<TrackerMatch[]>>({ status: "loading" })
+  const retry = useRef<(() => void) | null>(null)
   const main = useRef<HTMLElement>(null)
 
   useEffect(() => {
-    let active = true
-    setLoading(true)
-    setError(false)
-    config.loader()
-      .then((data) => { if (active) setMatches(data) })
-      .catch(() => { if (active) setError(true) })
-      .finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
-  }, [config, attempt])
-
-  const { upcoming, recent } = useMemo(() => {
-    const now = Date.now()
-    return {
-      upcoming: matches
-        .filter((m) => new Date(m.date).getTime() > now)
-        .sort((a, b) => +new Date(a.date) - +new Date(b.date)),
-      recent: matches
-        .filter((m) => new Date(m.date).getTime() <= now)
-        .sort((a, b) => +new Date(b.date) - +new Date(a.date)),
+    const refresh = startTrackerRefresh({ visibility: document, focus: window, load: config.loader, onState: setState })
+    retry.current = refresh.retry
+    return () => {
+      retry.current = null
+      refresh.stop()
     }
-  }, [matches])
+  }, [config])
+
+  const loading = state.status === "loading"
+  const error = state.status === "error"
+  const { scheduled, pending, recent } = useMemo(
+    () => splitTrackerMatches(state.status === "ready" ? state.data : [], Date.now()),
+    [state],
+  )
+  // Keep the latest unresolved match visible without displacing scheduled fixtures.
+  const waiting = pending.slice(0, 1).filter((match) => Date.now() - Date.parse(match.date) < 86_400_000)
+  const upcoming = [...waiting, ...scheduled.slice(0, 3)]
 
   return (
     <main id="main-content" ref={main} tabIndex={-1} className={`tracker-shell team-tracker accent--${team}`}>
@@ -138,7 +136,7 @@ export function TeamTracker({ team }: { team: keyof typeof configs }) {
           </div>
           <button type="button" onClick={() => {
             main.current?.focus()
-            setAttempt((value) => value + 1)
+            retry.current?.()
           }}><RotateCw size={16} aria-hidden="true" /> Reintentar</button>
         </div>
       ) : (
@@ -152,7 +150,9 @@ export function TeamTracker({ team }: { team: keyof typeof configs }) {
                     <tr><th scope="col">Rival</th><th scope="col">Fecha y hora</th><th scope="col">Torneo</th></tr>
                   </thead>
                   <tbody>
-                    {upcoming.slice(0, 3).map((m, index) => <MatchRow key={m.id} match={m} upcoming next={index === 0} />)}
+                    {upcoming.map((m, index) => (
+                      <MatchRow key={m.id} match={m} upcoming next={index === waiting.length} pending={index < waiting.length} />
+                    ))}
                   </tbody>
                 </table>
               </div>
@@ -202,7 +202,7 @@ function TrackerSection({ id, title, children, loading }: { id: string; title: s
   )
 }
 
-function MatchRow({ match, upcoming, next }: { match: TrackerMatch; upcoming?: boolean; next?: boolean }) {
+function MatchRow({ match, upcoming, next, pending }: { match: TrackerMatch; upcoming?: boolean; next?: boolean; pending?: boolean }) {
   return (
     <tr className={`match-row${upcoming ? " upcoming-row" : ""}`}>
       <td>
@@ -214,6 +214,7 @@ function MatchRow({ match, upcoming, next }: { match: TrackerMatch; upcoming?: b
           )}
           <div>
             {next ? <span className="match-next">Siguiente partido</span> : null}
+            {pending ? <span className="match-next">Pendiente de resultado</span> : null}
             <strong>{match.opponent}</strong>
           </div>
         </div>
