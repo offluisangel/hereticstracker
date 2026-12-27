@@ -5,7 +5,6 @@ import { enforceRateLimit } from "@/lib/rate-limit"
 import { resolveLogoUrl } from "@/lib/logos"
 
 export const runtime = "nodejs"
-export const revalidate = 300
 
 interface ValorantMatch {
   tournament_name: string
@@ -18,180 +17,188 @@ interface ValorantMatch {
   }
 }
 
-// Selectores frágiles ante cambios de HTML en VLR.gg.
-const SELECTORS = {
-  matchItem: "a.wf-card.fc-flex.m-item",
-  event: ".m-item-event",
-  teamName: ".m-item-team-name",
-  result: ".m-item-result",
-  date: ".m-item-date",
-  utcTs: "[data-utc-ts]",
-}
-
-const extractScore = (item: HTMLElement) => {
-  const values = item
-    .querySelector(SELECTORS.result)
-    ?.querySelectorAll("span")
-    .map((span) => Number(span.text.trim()))
-    .filter((value) => Number.isInteger(value))
-
-  return values?.length === 2 ? { team: values[0], opponent: values[1] } : undefined
-}
-
 const VLR_BASE = "https://www.vlr.gg"
-const TEAM_ID = 1001
-const TEAM_SLUG = "team-heretics"
 const TEAM_NAME = "Team Heretics"
-const TEAM_MATCHES_URL = `${VLR_BASE}/team/matches/${TEAM_ID}/${TEAM_SLUG}/`
+const OVERVIEW_PATH = "/team/1001/team-heretics"
+const HISTORY_PATH = "/team/matches/1001/team-heretics/"
 const USER_AGENT =
   process.env.VLR_USER_AGENT ||
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 
+const MATCH_CARD = "a.wf-card.fc-flex.m-item"
 const MAX_UPCOMING_MATCHES = 3
 const MAX_RECENT_MATCHES = 10
+const MAX_DETAIL_CONCURRENCY = 4
+const CACHE_TTL_MS = 60_000
+const COMPLETED_TIME_TTL_MS = 3_600_000
 
-const fetchWithTimeout = async (url: string, timeoutMs: number) => {
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), timeoutMs)
-  try {
-    return await fetch(url, {
-      headers: { "User-Agent": USER_AGENT },
-      next: { revalidate: 300 },
-      signal: controller.signal,
+async function fetchPage(path: string, signal: AbortSignal) {
+  const response = await fetch(`${VLR_BASE}${path}`, {
+    headers: { "User-Agent": USER_AGENT },
+    cache: "no-store",
+    signal,
+  })
+  if (!response.ok) throw new Error(`HTTP ${response.status} en ${path}`)
+  return parse(await response.text())
+}
+
+function overviewCards(root: HTMLElement) {
+  const summary = root.querySelector(".team-summary-container-1")
+  if (!summary || root.querySelector("h1.wf-title")?.text.trim() !== TEAM_NAME) {
+    throw new Error("VLR no devolvió el resumen de Team Heretics")
+  }
+
+  const upcoming: HTMLElement[] = []
+  const recent: HTMLElement[] = []
+  let section: HTMLElement[] | undefined
+  for (const element of summary.querySelectorAll(`h2.wf-label, ${MATCH_CARD}`)) {
+    if (element.tagName === "H2") {
+      const title = element.text.trim().toLowerCase()
+      section = title === "upcoming matches" ? upcoming : title === "recent results" ? recent : undefined
+    } else {
+      if (!section) throw new Error("VLR devolvió un partido fuera de las secciones esperadas")
+      section.push(element)
+    }
+  }
+  return { upcoming, recent }
+}
+
+function historyCards(root: HTMLElement) {
+  // The default team matches page is the Completed view, not the schedule.
+  if (root.querySelector("h1.wf-title")?.text.trim() !== TEAM_NAME ||
+      !root.querySelector(`.mod-filter a[href="${HISTORY_PATH}?group=completed"]`)) {
+    throw new Error("VLR no devolvió el historial de Team Heretics")
+  }
+  return root.querySelectorAll(MATCH_CARD)
+}
+
+function selectCards(cards: HTMLElement[], limit: number, seen: Set<string>) {
+  const selected: { card: HTMLElement; path: string; id: string }[] = []
+  for (const card of cards) {
+    const path = card.getAttribute("href") ?? ""
+    const id = path.match(/^\/(\d+)(?:\/|$)/)?.[1]
+    if (!id) throw new Error(`VLR devolvió un enlace de partido inválido: ${path}`)
+    if (seen.has(id)) continue
+    seen.add(id)
+    selected.push({ card, path, id })
+    if (selected.length === limit) break
+  }
+  return selected
+}
+
+async function readUtcTime(path: string, signal: AbortSignal) {
+  const detail = await fetchPage(path, signal)
+  const raw = detail.querySelector(".match-header-date [data-utc-ts]")?.getAttribute("data-utc-ts")?.trim() ?? ""
+  const start = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(raw)
+    ? new Date(`${raw.replace(" ", "T")}Z`)
+    : null
+  if (!start || Number.isNaN(start.getTime())) throw new Error(`VLR no devolvió la hora UTC para ${path}`)
+  return start.toISOString()
+}
+
+function readListingTime(card: HTMLElement) {
+  const value = card.querySelector(".m-item-date")?.text.trim() ?? ""
+  const parts = value.match(/^(\d{4})\/(\d{2})\/(\d{2})\s*(\d{1,2}):(\d{2})\s*(am|pm)$/i)
+  if (!parts) return null
+  const [, year, month, day, hours, minutes, period] = parts
+  if (Number(hours) < 1 || Number(hours) > 12) return null
+  const hour = Number(hours) % 12 + (period.toLowerCase() === "pm" ? 12 : 0)
+  const calendarDate = `${year}-${month}-${day}`
+  // VLR's card has no offset. Keep its displayed clock time as a best-effort historical date only.
+  const start = new Date(`${calendarDate}T${String(hour).padStart(2, "0")}:${minutes}:00Z`)
+  if (Number.isNaN(start.getTime())) return null
+  const iso = start.toISOString()
+  return iso.startsWith(`${calendarDate}T`) ? iso : null
+}
+
+async function readMatch(
+  { card, path, id }: ReturnType<typeof selectCards>[number],
+  completed: boolean,
+  signal: AbortSignal,
+): Promise<ValorantMatch> {
+  const tournament = card.querySelector(".m-item-event div")?.text.trim()
+  const teams = card.querySelectorAll(".m-item-team-name").map((team) => team.text.trim())
+  const teamIndex = teams.indexOf(TEAM_NAME)
+  if (!tournament || teams.length !== 2 || teamIndex === -1) {
+    throw new Error(`VLR devolvió datos incompletos para ${path}`)
+  }
+  const opponent = teams[1 - teamIndex] || "TBA"
+  const logo = resolveLogoUrl("vct", opponent)
+
+  let score: ValorantMatch["score"]
+  if (completed) {
+    const values = card.querySelectorAll(".m-item-result span").map((span) => span.text.trim())
+    if (values.length !== 2 || values.some((value) => !/^\d+$/.test(value))) {
+      throw new Error(`VLR no devolvió un resultado para ${path}`)
+    }
+    score = { team: Number(values[teamIndex]), opponent: Number(values[1 - teamIndex]) }
+  }
+
+  const start = completed
+    ? await cachedByKey(`valorant:completed-time:${id}`, COMPLETED_TIME_TTL_MS, async () => {
+      try {
+        return await readUtcTime(path, signal)
+      } catch (error) {
+        const listingTime = readListingTime(card)
+        if (!listingTime) throw error
+        return listingTime
+      }
     })
+    : await readUtcTime(path, signal)
+
+  return {
+    tournament_name: tournament,
+    team1: { name: TEAM_NAME },
+    team2: { name: opponent, ...(logo ? { logo } : {}) },
+    match_datetime: start,
+    ...(score ? { score } : {}),
+  }
+}
+
+async function scrapeMatches() {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 10_000)
+  try {
+    // Leave time for exact upcoming detail requests even if the optional history view stalls.
+    const historySignal = AbortSignal.any([controller.signal, AbortSignal.timeout(4_000)])
+    const [overview, history] = await Promise.all([
+      fetchPage(OVERVIEW_PATH, controller.signal).then(overviewCards),
+      fetchPage(HISTORY_PATH, historySignal).then(historyCards).catch((error) => {
+        console.error("[Valorant API] Error obteniendo el historial de VLR:", error)
+        return null
+      }),
+    ])
+
+    // Both views list recent results newest-first. A completed card wins over a scheduled duplicate.
+    const seen = new Set<string>()
+    const recent = selectCards([...overview.recent, ...(history ?? [])], MAX_RECENT_MATCHES, seen)
+    const upcoming = selectCards(overview.upcoming, MAX_UPCOMING_MATCHES, seen)
+    const selected = [...upcoming, ...recent]
+    if (!history && !selected.length) throw new Error("VLR no devolvió partidos y el historial no está disponible")
+
+    const matches: ValorantMatch[] = []
+    for (let i = 0; i < selected.length; i += MAX_DETAIL_CONCURRENCY) {
+      matches.push(...await Promise.all(selected.slice(i, i + MAX_DETAIL_CONCURRENCY).map(
+        (match, index) => readMatch(match, i + index >= upcoming.length, controller.signal),
+      )))
+    }
+    return matches.sort((a, b) => a.match_datetime.localeCompare(b.match_datetime))
   } finally {
     clearTimeout(timeout)
+    controller.abort()
   }
 }
-
-// "2026-09-26 05:00:00" (UTC) -> Date
-const parseUtcTs = (value: string): Date | null => {
-  const normalized = value.trim()
-  const dated = /\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}/.test(normalized)
-    ? normalized.replace(" ", "T")
-    : normalized
-  const iso = /([zZ]|[+-]\d{2}:?\d{2})$/.test(dated) ? dated : `${dated}Z`
-  const date = new Date(iso)
-  return Number.isNaN(date.getTime()) ? null : date
-}
-
-// Fallback
-const parseLegacyDate = (text: string): Date | null => {
-  const match = text.match(
-    /(\d{4})\/(\d{2})\/(\d{2})\s+(\d{1,2}):(\d{2})\s*(am|pm)?/i
-  )
-  if (!match) return null
-  const [, year, month, day, rawHour, minute, meridiem] = match
-  let hour = Number(rawHour)
-  if (meridiem) {
-    if (meridiem.toLowerCase() === "pm" && hour < 12) hour += 12
-    if (meridiem.toLowerCase() === "am" && hour === 12) hour = 0
-  }
-  const date = new Date(
-    Date.UTC(Number(year), Number(month) - 1, Number(day), hour, Number(minute))
-  )
-  return Number.isNaN(date.getTime()) ? null : date
-}
-
-const extractTournament = (item: HTMLElement): string => {
-  const eventEl = item.querySelector(SELECTORS.event)
-  const titleEl = eventEl?.querySelector("div")
-  return titleEl?.text.trim() || eventEl?.text.trim() || ""
-}
-
-const extractOpponent = (item: HTMLElement): string => {
-  const teamNames = (item.querySelectorAll(SELECTORS.teamName) ?? [])
-    .map((el) => el.text.trim())
-    .filter(Boolean)
-  const opponent = teamNames.find((name) => !name.toLowerCase().includes("heretics"))
-  return opponent || teamNames[teamNames.length - 1] || "TBA"
-}
-
-const fetchMatchStart = async (
-  item: HTMLElement,
-  href: string
-): Promise<{ start: Date | null; source: "utc" | "fallback" }> => {
-  try {
-    const response = await fetchWithTimeout(`${VLR_BASE}${href}`, 8000)
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`)
-    }
-    const html = await response.text()
-    const root = parse(html)
-    const tsEl = root.querySelector(SELECTORS.utcTs)
-    const raw = tsEl?.getAttribute("data-utc-ts")
-    if (raw) {
-      const start = parseUtcTs(raw)
-      if (start) return { start, source: "utc" }
-    }
-  } catch (error) {
-    console.error("[Valorant API] Error obteniendo hora del partido:", href, error)
-  }
-
-  const fallback = parseLegacyDate(item.querySelector(SELECTORS.date)?.text || "")
-  return { start: fallback, source: "fallback" }
-}
-
-async function scrapeUpcomingMatches(): Promise<ValorantMatch[]> {
-  const response = await fetchWithTimeout(TEAM_MATCHES_URL, 8000)
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status} en ${TEAM_MATCHES_URL}`)
-  }
-  const html = await response.text()
-  const root = parse(html)
-
-  const matchItems = root.querySelectorAll(SELECTORS.matchItem)
-  console.log(`[Valorant API] ${matchItems.length} partidos encontrados en VLR.gg`)
-
-  const matches: ValorantMatch[] = []
-
-  for (const item of matchItems) {
-    const href = item.getAttribute("href") || ""
-    const tournament = extractTournament(item)
-    const opponent = extractOpponent(item)
-    const score = extractScore(item)
-    const { start } = await fetchMatchStart(item, href)
-
-    if (!start) {
-      console.warn(`[Valorant API] Sin fecha para ${href}`)
-      continue
-    }
-
-    matches.push({
-      tournament_name: tournament,
-      team1: { name: TEAM_NAME },
-      team2: { name: opponent, ...(resolveLogoUrl("vct", opponent) ? { logo: resolveLogoUrl("vct", opponent) } : {}) },
-      match_datetime: start.toISOString(),
-      ...(score ? { score } : {}),
-    })
-  }
-
-  const now = Date.now()
-  const past = matches
-    .filter((match) => new Date(match.match_datetime).getTime() < now)
-    .sort((a, b) => new Date(a.match_datetime).getTime() - new Date(b.match_datetime).getTime())
-  const upcoming = matches
-    .filter((match) => new Date(match.match_datetime).getTime() >= now)
-    .sort((a, b) => new Date(a.match_datetime).getTime() - new Date(b.match_datetime).getTime())
-
-  return [...past.slice(-MAX_RECENT_MATCHES), ...upcoming.slice(0, MAX_UPCOMING_MATCHES)]
-}
-
-const CACHE_TTL_MS = 300_000
 
 export async function GET(request: Request) {
   const blocked = await enforceRateLimit(request, "valorant")
   if (blocked) return blocked
 
+  const headers = { "Cache-Control": "no-store" }
   try {
-    const matches = await cachedByKey("valorant:matches", CACHE_TTL_MS, scrapeUpcomingMatches)
-    return NextResponse.json(matches, {
-      headers: {
-        "Cache-Control": "public, max-age=120, s-maxage=300, stale-while-revalidate=600",
-      },
-    })
+    const matches = await cachedByKey("valorant:matches", CACHE_TTL_MS, scrapeMatches)
+    return NextResponse.json(matches, { headers })
   } catch (error) {
     console.error("[Valorant API] Error en GET handler:", error)
-    return NextResponse.json([], { status: 200 })
+    return NextResponse.json([], { status: 502, headers })
   }
 }
