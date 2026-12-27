@@ -2,7 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { CalendarDays, CircleAlert, ClipboardList, LoaderCircle, RotateCw } from "lucide-react"
+import { OpponentLogo } from "@/components/opponent-logo"
 import { TeamHeader } from "@/components/team-header"
+import { resolveCommonsLogos } from "@/lib/commons-logos"
+import { createOpponentLogoLookup, opponentSetKey } from "@/lib/opponent-logo"
 import { teamMatchUrls } from "@/lib/team-match-endpoints"
 import { fetchTrackerJson, splitTrackerMatches, startTrackerRefresh, type TrackerRefreshState } from "@/lib/tracker-refresh"
 import type { ValorantMatch } from "@/lib/valorant"
@@ -92,6 +95,8 @@ export function TeamTracker({ team }: { team: keyof typeof configs }) {
 function TeamTrackerView({ team }: { team: keyof typeof configs }) {
   const config = configs[team]
   const [state, setState] = useState<TrackerRefreshState<TrackerMatch[]>>({ status: "loading" })
+  const [lookupLogos] = useState(() => createOpponentLogoLookup(resolveCommonsLogos))
+  const [resolved, setResolved] = useState<{ key: string; logos: Map<string, string> }>()
   const retry = useRef<(() => void) | null>(null)
   const main = useRef<HTMLElement>(null)
 
@@ -111,6 +116,11 @@ function TeamTrackerView({ team }: { team: keyof typeof configs }) {
     [state],
   )
   const upcoming = [...pending, ...scheduled.slice(0, 3)]
+  const recentVisible = recent.slice(0, 10)
+  const logoKey = opponentSetKey([...upcoming, ...recentVisible].map((match) => match.opponent))
+  const commonsLogos = resolved?.key === logoKey ? resolved.logos : undefined
+
+  useEffect(() => lookupLogos(logoKey, (logos) => setResolved({ key: logoKey, logos })), [logoKey, lookupLogos])
 
   return (
     <main id="main-content" ref={main} tabIndex={-1} className={`tracker-shell team-tracker accent--${team}`}>
@@ -149,7 +159,7 @@ function TeamTrackerView({ team }: { team: keyof typeof configs }) {
                   </thead>
                   <tbody>
                     {upcoming.map((m, index) => (
-                      <MatchRow key={m.id} match={m} upcoming next={index === pending.length} pending={index < pending.length} />
+                      <MatchRow key={m.id} match={m} commonsLogo={commonsLogos?.get(m.opponent)} upcoming next={index === pending.length} pending={index < pending.length} />
                     ))}
                   </tbody>
                 </table>
@@ -158,7 +168,7 @@ function TeamTrackerView({ team }: { team: keyof typeof configs }) {
           </TrackerSection>
 
           <TrackerSection id="recent" title="Resultados recientes" loading={loading}>
-            {loading ? <Empty text="Cargando resultados…" loading /> : recent.length ? (
+            {loading ? <Empty text="Cargando resultados…" loading /> : recentVisible.length ? (
               <div className="match-list">
                 <table className="match-table recent-table">
                   <caption className="sr-only">Resultados recientes de {config.title}</caption>
@@ -166,7 +176,7 @@ function TeamTrackerView({ team }: { team: keyof typeof configs }) {
                     <tr><th scope="col">Rival</th><th scope="col">Marcador</th><th scope="col">Resultado</th><th scope="col">Torneo</th><th scope="col">Fecha</th></tr>
                   </thead>
                   <tbody>
-                    {recent.slice(0, 10).map((m) => <MatchRow key={m.id} match={m} />)}
+                    {recentVisible.map((m) => <MatchRow key={m.id} match={m} commonsLogo={commonsLogos?.get(m.opponent)} />)}
                   </tbody>
                 </table>
               </div>
@@ -200,16 +210,12 @@ function TrackerSection({ id, title, children, loading }: { id: string; title: s
   )
 }
 
-function MatchRow({ match, upcoming, next, pending }: { match: TrackerMatch; upcoming?: boolean; next?: boolean; pending?: boolean }) {
+function MatchRow({ match, commonsLogo, upcoming, next, pending }: { match: TrackerMatch; commonsLogo?: string; upcoming?: boolean; next?: boolean; pending?: boolean }) {
   return (
     <tr className={`match-row${upcoming ? " upcoming-row" : ""}`}>
       <td>
         <div className="opponent-cell">
-          {match.opponentLogoUrl && (
-            <div className="opponent-logo">
-              <img src={match.opponentLogoUrl} alt="" loading="lazy" width={32} height={32} />
-            </div>
-          )}
+          <OpponentLogo key={match.opponent} name={match.opponent} commons={commonsLogo} configured={match.opponentLogoUrl} />
           <div>
             {next ? <span className="match-next">Siguiente partido</span> : null}
             {pending ? <span className="match-next">Pendiente de resultado</span> : null}

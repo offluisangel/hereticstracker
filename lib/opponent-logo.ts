@@ -1,0 +1,61 @@
+type OpponentLogo = { src: string } | { initials: string }
+
+type Logos = Map<string, string>
+
+export function opponentSetKey(names: string[]) {
+  // Sort without changing any names: the resolver keys results by the original strings.
+  return JSON.stringify([...new Set(names.filter((name) => name.trim()))].sort())
+}
+
+export function createOpponentLogoLookup(resolve: (names: string[]) => Promise<Logos>) {
+  const requests = new Map<string, Promise<Logos>>()
+
+  return (key: string, onResult: (logos: Logos) => void) => {
+    const names: string[] = JSON.parse(key)
+    if (!names.length) return
+
+    let request = requests.get(key)
+    if (!request) {
+      request = Promise.resolve().then(() => resolve(names)).catch(() => new Map<string, string>())
+      requests.set(key, request)
+    }
+    let active = true
+    void request.then((logos) => { if (active) onResult(logos) })
+    return () => { active = false }
+  }
+}
+
+function parseUrl(src: string, base?: string) {
+  try {
+    return new URL(src, base)
+  } catch {
+    return undefined
+  }
+}
+
+function isCommonsRaster(src: string) {
+  const url = parseUrl(src)
+  return url?.protocol === "https:" && url.host === "upload.wikimedia.org"
+    && /\.(?:png|jpe?g|webp|gif|avif|bmp|tiff?|apng)$/i.test(url.pathname)
+}
+
+function isConfiguredLogo(src: string) {
+  if (!/^(?:\/|https?:\/\/)/i.test(src.trim())) return false
+  const url = parseUrl(src, "https://tracker.invalid")
+  const host = url?.hostname.replace(/\.$/, "")
+  return !!host && host !== "liquipedia.net" && !host.endsWith(".liquipedia.net")
+}
+
+export function selectOpponentLogo(
+  name: string,
+  commons: string | undefined,
+  configured: string | undefined,
+  failed: ReadonlySet<string> = new Set(),
+): OpponentLogo {
+  if (commons && !failed.has(commons) && isCommonsRaster(commons)) return { src: commons }
+  if (configured && !failed.has(configured) && isConfiguredLogo(configured)) return { src: configured }
+
+  const words = name.trim().split(/\s+/)
+  const letters = words.length > 1 ? words.slice(0, 2).map((word) => [...word][0]) : [...words[0]].slice(0, 2)
+  return { initials: letters.join("").toUpperCase() || "?" }
+}
